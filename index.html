@@ -245,7 +245,7 @@
     <nav id="mobile-nav" class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-gray-200 px-2 pt-1.5 safe-bottom flex items-center justify-around shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"></nav>
   </div>
 
-  <!-- ==================== SCRIPT ÚNICO LIMPIO (SIN DATOS DEMO) ==================== -->
+  <!-- ==================== SCRIPT ÚNICO LIMPIO (CON IA PARA HORARIOS) ==================== -->
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       const SUPABASE_URL = 'https://jgzimbskxrpofdtvwtur.supabase.co';
@@ -259,6 +259,7 @@
 
       const STORAGE_DATA_KEY = 'suma_control_personal_data_clean_v1';
       const STORAGE_SESSION_KEY = 'suma_control_personal_session_clean_v1';
+      const STORAGE_GEMINI_KEY = 'suma_gemini_api_key_v1';
 
       const STORES = [
         { id: 'garcilaso', name: 'Suma Calle Garcilaso', short: 'Garcilaso' },
@@ -329,7 +330,6 @@
         return weeks;
       }
 
-      // Estado limpio: solo encargados base por tienda, sin empleados demo, sin tareas, sin horas ni vacaciones
       function createCleanData() {
         return {
           managerPins: {
@@ -493,6 +493,148 @@
       function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
       document.getElementById('modal-close-btn').addEventListener('click', closeModal);
       document.getElementById('modal-overlay').addEventListener('click', (e) => { if (e.target.id === 'modal-overlay') closeModal(); });
+
+      // ---------- IA PARA INTERPRETAR FOTO DE HORARIO ----------
+      function openAiScheduleModal(week, container) {
+        const emps = getStoreEmployees(true);
+        const empNames = emps.map(e => e.name).join(', ');
+        const savedKey = (() => { try { return localStorage.getItem(STORAGE_GEMINI_KEY) || ''; } catch (e) { return ''; } })();
+        const aiPrompt = `Lee esta foto de horario semanal de supermercado y devuélveme ÚNICAMENTE un JSON válido (sin texto extra) con este formato exacto:\n{\n  "rows": [\n    { "name": "NOMBRE", "shifts": ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"], "hours": "40h" }\n  ]\n}\nUsa "LIBRE" cuando libre y "-" si no hay turno. Nombres del equipo actual: ${empNames}.`;
+
+        openModal({
+          title: '✨ Interpretar foto de horario con IA',
+          bodyHtml: `
+            <div class="space-y-4">
+              <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 leading-relaxed">
+                <strong>Opción 1 (Automática con API de Gemini):</strong> Introduce tu clave de Gemini una sola vez y pulsa <em>Leer foto ahora</em>.
+              </div>
+              <div class="space-y-2">
+                <label class="block text-[11px] font-bold uppercase text-gray-500">Gemini API Key (opcional, se guarda en tu navegador)</label>
+                <div class="flex gap-2">
+                  <input id="ai-gemini-key" type="password" value="${escapeHtml(savedKey)}" placeholder="AIza..." class="flex-1 rounded-xl border border-gray-300 px-3 py-2 text-xs font-mono" />
+                  <button type="button" id="btn-ai-run-vision" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shrink-0">Leer foto ahora</button>
+                </div>
+                <p id="ai-status-msg" class="hidden text-xs font-bold"></p>
+              </div>
+
+              <div class="border-t border-gray-200 pt-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <strong class="text-xs text-gray-800">Opción 2 (Gratis sin API Key): Pegar JSON</strong>
+                  <button type="button" id="btn-copy-ai-prompt" class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-[11px] font-bold text-gray-700">Copiar prompt</button>
+                </div>
+                <textarea id="ai-json-input" rows="5" placeholder='Pega aquí el JSON devuelto por ChatGPT o Gemini: { "rows": [ ... ] }' class="w-full rounded-xl border border-gray-300 p-2.5 text-xs font-mono"></textarea>
+              </div>
+            </div>
+          `,
+          buttons: [
+            { text: 'Cancelar' },
+            {
+              text: 'Aplicar al cuadrante',
+              className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] hover:bg-[#B8000B] text-white',
+              close: false,
+              onClick: () => {
+                const raw = document.getElementById('ai-json-input').value.trim();
+                if (!raw) { showToast('Pega el JSON o usa «Leer foto ahora»', 'warning'); return; }
+                applyAiScheduleJson(raw, week, container);
+              }
+            }
+          ]
+        });
+
+        document.getElementById('btn-copy-ai-prompt')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(aiPrompt).then(() => showToast('Prompt copiado al portapapeles', 'info')).catch(() => showToast('No se pudo copiar', 'warning'));
+        });
+
+        document.getElementById('btn-ai-run-vision')?.addEventListener('click', async () => {
+          const statusEl = document.getElementById('ai-status-msg');
+          const key = document.getElementById('ai-gemini-key').value.trim();
+          if (!week.imageUrl) {
+            statusEl.className = 'text-xs font-bold text-[#B8000B]';
+            statusEl.textContent = 'Primero sube una foto del cuadrante.';
+            return;
+          }
+          if (!key) {
+            statusEl.className = 'text-xs font-bold text-[#B8000B]';
+            statusEl.textContent = 'Introduce tu Gemini API Key o usa la Opción 2.';
+            return;
+          }
+          try { localStorage.setItem(STORAGE_GEMINI_KEY, key); } catch (e) {}
+
+          statusEl.className = 'text-xs font-bold text-indigo-700';
+          statusEl.textContent = 'Analizando imagen con IA...';
+
+          try {
+            const matches = String(week.imageUrl).match(/^data:([^;]+);base64,(.+)$/);
+            if (!matches) throw new Error('Formato de imagen no válido.');
+            const mimeType = matches[1];
+            const base64Data = matches[2];
+
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{
+                  parts: [
+                    { text: aiPrompt },
+                    { inline_data: { mime_type: mimeType, data: base64Data } }
+                  ]
+                }]
+              })
+            });
+
+            if (!resp.ok) {
+              const errBody = await resp.text();
+              throw new Error(`Error API (${resp.status}): ${errBody.slice(0, 120)}`);
+            }
+            const json = await resp.json();
+            const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            document.getElementById('ai-json-input').value = text;
+            applyAiScheduleJson(text, week, container);
+          } catch (err) {
+            statusEl.className = 'text-xs font-bold text-[#B8000B]';
+            statusEl.textContent = err.message || 'No se pudo interpretar la foto.';
+          }
+        });
+      }
+
+      function applyAiScheduleJson(rawText, week, container) {
+        try {
+          const clean = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
+          const parsed = JSON.parse(clean);
+          const rowsArr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.rows) ? parsed.rows : []);
+          if (!rowsArr.length) throw new Error('El JSON no contiene filas válidas.');
+
+          const emps = getStoreEmployees(true);
+          let updatedCount = 0;
+
+          rowsArr.forEach(item => {
+            const rawName = String(item.name || item.empleado || '').trim().toUpperCase();
+            if (!rawName) return;
+            let emp = emps.find(e => e.name.toUpperCase() === rawName) || emps.find(e => e.name.toUpperCase().includes(rawName) || rawName.includes(e.name.toUpperCase()));
+            if (!emp) return;
+
+            const shifts = Array.isArray(item.shifts) ? item.shifts.slice(0, 7).map(s => String(s || '-').trim() || '-') : Array(7).fill('-');
+            while (shifts.length < 7) shifts.push('-');
+            week.rows[emp.id] = {
+              shifts,
+              hours: String(item.hours || item.horas || '-').trim() || '-'
+            };
+            updatedCount++;
+          });
+
+          if (!updatedCount) {
+            showToast('No coincidió ningún nombre con tu equipo', 'warning');
+            return;
+          }
+
+          safeSaveData();
+          closeModal();
+          renderSchedules(container);
+          showToast(`¡Horario rellenado para ${updatedCount} empleados!`);
+        } catch (e) {
+          showToast('JSON no válido. Revisa el formato.', 'error');
+        }
+      }
 
       // ---------- LOGIN ----------
       const tabRoleEmp = document.getElementById('tab-role-emp');
@@ -989,22 +1131,24 @@
             <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4 sm:p-5 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-sm font-black text-[#1F2937]">Foto del cuadrante (${escapeHtml(week.label)})</h3>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   ${week.imageUrl ? `
                     <button type="button" id="btn-zoom-out" class="w-8 h-8 rounded-lg bg-gray-100 font-black">−</button>
                     <span id="zoom-label" class="text-xs font-mono font-bold">${Math.round(scheduleZoom * 100)}%</span>
                     <button type="button" id="btn-zoom-in" class="w-8 h-8 rounded-lg bg-gray-100 font-black">+</button>` : ''}
                   ${isManager() ? `
-                    <label class="px-3 py-1.5 rounded-xl bg-[#E30613] text-white text-xs font-extrabold cursor-pointer">${week.imageUrl ? 'Cambiar foto' : 'Subir foto'}<input id="input-week-photo" type="file" accept="image/*" class="hidden" /></label>
+                    <button type="button" id="btn-ai-interpret" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs">✨ Interpretar con IA</button>
+                    <label class="px-3 py-1.5 rounded-xl bg-[#E30613] hover:bg-[#B8000B] text-white text-xs font-extrabold cursor-pointer">${week.imageUrl ? 'Cambiar foto' : 'Subir foto'}<input id="input-week-photo" type="file" accept="image/*" class="hidden" /></label>
                     ${week.imageUrl ? `<button type="button" id="btn-del-week-photo" class="px-3 py-1.5 rounded-xl bg-red-50 text-[#B8000B] text-xs font-bold">Quitar</button>` : ''}` : ''}
                 </div>
               </div>
-              ${week.imageUrl ? `<div class="overflow-auto max-h-[60vh] rounded-2xl border border-gray-200 bg-gray-50 p-2"><img id="week-photo-img" src="${week.imageUrl}" class="rounded-xl" style="width:${scheduleZoom * 100}%; max-width:none;" /></div>` : `<div class="rounded-2xl border border-dashed border-gray-300 p-6 text-center text-xs text-gray-500">Sin foto subida para esta semana.</div>`}
+              ${week.imageUrl ? `<div class="overflow-auto max-h-[60vh] rounded-2xl border border-gray-200 bg-gray-50 p-2"><img id="week-photo-img" src="${week.imageUrl}" class="rounded-xl" style="width:${scheduleZoom * 100}%; max-width:none;" /></div>` : `<div class="rounded-2xl border border-dashed border-gray-300 p-6 text-center text-xs text-gray-500">Sin foto subida para esta semana. ${isManager() ? 'Sube una foto y pulsa <strong>«✨ Interpretar con IA»</strong> para rellenar la tabla automáticamente.' : ''}</div>`}
             </div>
           </div>`;
 
         document.querySelectorAll('[data-week-id]').forEach(b => b.addEventListener('click', () => { selectedWeekId = b.dataset.weekId; scheduleZoom = 1; renderSchedules(container); }));
         if (isManager()) {
+          document.getElementById('btn-ai-interpret')?.addEventListener('click', () => openAiScheduleModal(week, container));
           document.querySelectorAll('[data-edit-shift]').forEach(cell => cell.addEventListener('click', () => {
             const [empId, idxStr] = cell.dataset.editShift.split('|');
             const idx = parseInt(idxStr, 10);
@@ -1046,7 +1190,7 @@
           document.getElementById('input-week-photo')?.addEventListener('change', (e) => {
             const f = e.target.files?.[0]; if (!f) return;
             const r = new FileReader();
-            r.onload = (ev) => { week.imageUrl = ev.target.result; scheduleZoom = 1; safeSaveData(); renderSchedules(container); showToast('Foto guardada'); };
+            r.onload = (ev) => { week.imageUrl = ev.target.result; scheduleZoom = 1; safeSaveData(); renderSchedules(container); showToast('Foto guardada. Pulsa «✨ Interpretar con IA» si quieres rellenar la tabla.'); };
             r.readAsDataURL(f);
           });
           document.getElementById('btn-del-week-photo')?.addEventListener('click', () => { week.imageUrl = ''; scheduleZoom = 1; safeSaveData(); renderSchedules(container); });
