@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SUMA Personal</title>
+  <meta name="theme-color" content="#E30613" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="SUMA Personal" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect x='4' y='4' width='120' height='120' rx='32' fill='%23ffffff' stroke='%23E30613' stroke-width='8'/%3E%3Ctext x='64' y='68' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='38' fill='%23E30613'%3Esuma%3C/text%3E%3Crect x='30' y='80' width='68' height='22' rx='11' fill='%23E30613'/%3E%3Ctext x='64' y='95' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='12' fill='%23ffffff' letter-spacing='1'%3ESTAFF%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #F6F7F9;
+      color: #111827;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .suma-brand {
+      letter-spacing: -0.045em;
+    }
+    .hoy-cell {
+      background: linear-gradient(180deg, #F0FF2B 0%, #E7FA00 100%) !important;
+      color: #111827 !important;
+      font-weight: 800;
+    }
+    .card-soft {
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.07);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+  <!-- PANTALLA DE LOGIN -->
+  <div id="login-screen" class="min-h-screen flex flex-col items-center justify-center p-4 bg-[#F8F9FA]">
+    <div class="w-full max-w-[400px] flex flex-col items-center">
+      <!-- Icono blanco moderno con borde rojo (5 clics para modo Encargado) -->
+      <button id="secret-logo-btn" type="button" class="w-24 h-24 rounded-[26px] bg-white border-[3.5px] border-[#E30613] shadow-[0_10px_28px_-10px_rgba(227,6,19,0.28)] flex flex-col items-center justify-center focus:outline-none active:scale-95 transition select-none mb-5">
+        <div class="flex items-start leading-none text-[#E30613]">
+          <span class="suma-brand text-[26px] font-black">suma</span>
+          <span class="text-[9px] font-bold ml-0.5 mt-0.5">®</span>
+        </div>
+        <div class="mt-1.5 flex items-center gap-1 bg-[#E30613] text-white px-2.5 py-0.5 rounded-full">
+          <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+          <span class="text-[7.5px] font-black tracking-widest uppercase">STAFF</span>
+        </div>
+      </button>
+
+      <h1 class="text-[28px] font-black tracking-tight text-slate-900 leading-tight text-center">Control de Personal</h1>
+      <p class="text-sm text-slate-500 font-medium mt-1.5 mb-7 text-center">Tareas, horarios, horas y vacaciones</p>
+
+      <div class="w-full bg-white rounded-[26px] shadow-[0_10px_35px_-15px_rgba(15,23,42,0.12)] border border-slate-200/80 p-6 sm:p-7 space-y-5">
+        <!-- Selector oculto hasta 5 clics en el logo -->
+        <div id="login-role-tabs" class="hidden grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl">
+          <button id="tab-role-emp" type="button" class="py-2.5 text-sm font-extrabold rounded-xl bg-white text-[#E30613] shadow-sm transition">
+            Empleado
+          </button>
+          <button id="tab-role-mgr" type="button" class="py-2.5 text-sm font-extrabold rounded-xl text-slate-500 hover:text-slate-800 transition">
+            Encargado
+          </button>
+        </div>
+
+        <!-- Formulario Empleado -->
+        <form id="form-login-emp" class="space-y-4">
+          <div>
+            <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">Tienda</label>
+            <select id="login-emp-store" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#E30613]/20 focus:border-[#E30613] transition"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">Empleado</label>
+            <select id="login-emp-user" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#E30613]/20 focus:border-[#E30613] transition"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">PIN privado</label>
+            <input id="login-emp-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-[#E30613]/20 focus:border-[#E30613] transition" />
+          </div>
+          <label class="flex items-center gap-2.5 cursor-pointer select-none pt-0.5">
+            <input id="login-remember" type="checkbox" checked class="w-4 h-4 rounded accent-[#E30613] border-slate-300" />
+            <span class="text-xs font-semibold text-slate-600">Recordar mi sesión en este dispositivo</span>
+          </label>
+          <p id="login-emp-error" class="hidden text-xs font-bold text-[#E30613] bg-red-50 border border-red-200 rounded-xl px-3 py-2 text-center"></p>
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#E30613] hover:bg-[#c80511] text-white font-black text-sm shadow-lg shadow-red-600/20 active:scale-[0.99] transition">
+            Entrar como Empleado
+          </button>
+        </form>
+
+        <!-- Formulario Encargado (oculto por defecto) -->
+        <form id="form-login-mgr" class="hidden space-y-4">
+          <div>
+            <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">Tienda</label>
+            <select id="login-mgr-store" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-800 transition"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">PIN de Encargado</label>
+            <input id="login-mgr-pin" type="password" inputmode="numeric" maxlength="8" placeholder="••••" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-800 transition" />
+          </div>
+          <p id="login-mgr-error" class="hidden text-xs font-bold text-[#E30613] bg-red-50 border border-red-200 rounded-xl px-3 py-2 text-center"></p>
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-black text-white font-black text-sm shadow-lg active:scale-[0.99] transition">
+            Acceder como Encargado
+          </button>
+        </form>
+      </div>
+
+      <div id="sync-status-login" class="flex items-center justify-center gap-2 text-[11px] font-bold text-slate-400 mt-5">
+        <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+        <span>Conectando con la nube…</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP PRINCIPAL -->
+  <div id="app-screen" class="hidden flex-1 flex flex-col">
+    <!-- Cabecera -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+      <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <!-- Logo clásico SUMA -->
+          <div class="bg-[#E30613] text-white px-3 py-1.5 rounded-xl flex flex-col items-center justify-center leading-none shrink-0 shadow-sm shadow-red-600/20 select-none">
+            <div class="flex items-start leading-none">
+              <span class="suma-brand text-[20px] font-black">suma</span>
+              <span class="text-[8px] font-bold ml-0.5 mt-0.5">®</span>
+            </div>
+            <span class="text-[6.5px] font-extrabold tracking-[0.18em] uppercase mt-0.5 opacity-95">PERSONAL</span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="hdr-store-name" class="font-black text-sm sm:text-base text-slate-900 truncate">Tienda</span>
+              <span id="hdr-role-badge" class="hidden sm:inline-flex text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-slate-900 text-white"></span>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-500 font-semibold">
+              <span id="hdr-user-name" class="truncate">Usuario</span>
+              <span id="sync-dot" title="Estado de sincronización" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 ring-2 ring-emerald-500/20"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-logout" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-extrabold transition">
+            Salir
+          </button>
+        </div>
+      </div>
+
+      <!-- Navegación por pestañas -->
+      <nav id="app-nav" class="max-w-7xl mx-auto px-4 pb-3 flex items-center gap-2 overflow-x-auto no-scrollbar"></nav>
+    </header>
+
+    <!-- Banner de turno de mañana -->
+    <div id="tomorrow-banner" class="max-w-7xl w-full mx-auto px-4 pt-4"></div>
+
+    <!-- Contenido principal -->
+    <main id="app-content" class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 pb-16"></main>
+  </div>
+
+  <!-- CONTENEDOR DE MODALES -->
+  <div id="modal-root"></div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-extrabold shadow-2xl"></div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURACIÓN SUPABASE
+    // =========================================================================
+    const SUPABASE_URL = 'https://jgzimbskxrpofdtvwtur.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpnemltYnNreHJwb2ZkdHZ3dHVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NjkyNTEsImV4cCI6MjExMzQ0NTI1MX0.Zdx601HSigDYho3L7bRCXx4FweSjr1Re6lEd1cNlG3A';
+    const SUPABASE_TABLE = 'suma_app_state';
+    const SUPABASE_ROW_ID = 'main';
+
+    const STORAGE_KEY = 'suma_personal_state_v2';
+    const STORAGE_SESSION = 'suma_personal_session_v2';
+    const STORAGE_GEMINI_KEY = 'suma_gemini_api_key';
+
+    const PALETTE = ['#E30613', '#EC4899', '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#14B8A6', '#84CC16', '#F97316'];
+
+    let supabaseClient = null;
+    let isRemoteUpdating = false;
+    let saveTimer = null;
+
+    // =========================================================================
+    // ESTADO INICIAL LIMPIO (SIN DATOS DEMO, PIN 1234 EN LAS 3 TIENDAS)
+    // =========================================================================
+    function createEmptyWeeks() {
+      const weeks = [];
+      const base = getMonday(new Date());
+      for (let i = 0; i < 4; i++) {
+        const start = new Date(base);
+        start.setDate(start.getDate() + i * 7);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 6);
+        const label = `L ${start.getDate()} - D ${end.getDate()} ${end.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '')}`;
+        weeks.push({
+          id: `w_${toISODate(start)}`,
+          start: toISODate(start),
+          label,
+          photo: null,
+          rows: {}
+        });
+      }
+      return weeks;
+    }
+
+    function createDefaultState() {
+      const stores = [
+        { id: 'garcilaso', name: 'Suma Calle Garcilaso', managerPin: '1234' },
+        { id: 'cava', name: 'Suma Cava', managerPin: '1234' },
+        { id: 'sanbenito', name: 'Suma San Benito', managerPin: '1234' }
+      ];
+      const employees = [];
+      const schedules = {};
+      stores.forEach(s => {
+        employees.push({
+          id: `mgr_${s.id}`,
+          storeId: s.id,
+          name: 'ENCARGADO',
+          pin: s.managerPin,
+          role: 'manager',
+          color: '#F59E0B',
+          vacationTotal: 30
+        });
+        schedules[s.id] = createEmptyWeeks();
+      });
+      return { stores, employees, hours: [], vacations: [], tasks: [], schedules };
+    }
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return normalizeState(JSON.parse(raw));
+      } catch (e) {}
+      return createDefaultState();
+    }
+
+    function normalizeState(st) {
+      if (!st || typeof st !== 'object') return createDefaultState();
+      if (!Array.isArray(st.stores) || !st.stores.length) return createDefaultState();
+      st.employees = Array.isArray(st.employees) ? st.employees : [];
+      st.hours = Array.isArray(st.hours) ? st.hours : [];
+      st.vacations = Array.isArray(st.vacations) ? st.vacations : [];
+      st.tasks = Array.isArray(st.tasks) ? st.tasks : [];
+      st.schedules = st.schedules && typeof st.schedules === 'object' ? st.schedules : {};
+      st.stores.forEach(s => {
+        if (!s.managerPin) s.managerPin = '1234';
+        if (!Array.isArray(st.schedules[s.id]) || !st.schedules[s.id].length) {
+          st.schedules[s.id] = createEmptyWeeks();
+        }
+        const hasMgr = st.employees.some(e => e.storeId === s.id && e.role === 'manager');
+        if (!hasMgr) {
+          st.employees.unshift({
+            id: `mgr_${s.id}`,
+            storeId: s.id,
+            name: 'ENCARGADO',
+            pin: s.managerPin,
+            role: 'manager',
+            color: '#F59E0B',
+            vacationTotal: 30
+          });
+        }
+      });
+      return st;
+    }
+
+    let state = loadLocalState();
+    let session = (() => {
+      try { return JSON.parse(localStorage.getItem(STORAGE_SESSION) || 'null'); } catch (e) { return null; }
+    })();
+
+    let activeTab = 'schedules';
+    let activeWeekIdx = 0;
+    let vacMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    let vacFilterEmp = 'all';
+    let vacSelectStart = null;
+    let vacSelectEnd = null;
+    let photoZoom = 100;
+    let hourFilterEmp = 'all';
+
+    // =========================================================================
+    // UTILIDADES
+    // =========================================================================
+    function uid(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+    function toISODate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+    function getMonday(d) {
+      const c = new Date(d);
+      const day = c.getDay();
+      const diff = c.getDate() - day + (day === 0 ? -6 : 1);
+      c.setDate(diff);
+      c.setHours(0, 0, 0, 0);
+      return c;
+    }
+    function addDays(iso, n) {
+      const d = new Date(iso + 'T00:00:00');
+      d.setDate(d.getDate() + n);
+      return toISODate(d);
+    }
+    function daysBetween(startIso, endIso) {
+      const s = new Date(startIso + 'T00:00:00');
+      const e = new Date(endIso + 'T00:00:00');
+      return Math.round((e - s) / 86400000) + 1;
+    }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function currentStoreId() { return session ? session.storeId : state.stores[0].id; }
+    function getStore(id) { return state.stores.find(s => s.id === id) || state.stores[0]; }
+    function getEmp(id) { return state.employees.find(e => e.id === id); }
+    function getStoreEmployees(includeManager = true) {
+      return state.employees.filter(e => e.storeId === currentStoreId() && (includeManager || e.role !== 'manager'));
+    }
+    function isManager() { return session && session.role === 'manager'; }
+
+    // =========================================================================
+    // PERSISTENCIA Y SINCRONIZACIÓN SUPABASE
+    // =========================================================================
+    function setSyncStatus(status, text) {
+      const loginEl = document.getElementById('sync-status-login');
+      const dot = document.getElementById('sync-dot');
+      const colors = { ok: 'bg-emerald-500', saving: 'bg-amber-400', err: 'bg-red-500' };
+      if (dot) dot.className = `w-2 h-2 rounded-full shrink-0 ${colors[status] || 'bg-slate-300'}`;
+      if (loginEl) {
+        loginEl.innerHTML = `<span class="w-2 h-2 rounded-full ${colors[status] || 'bg-slate-300'}"></span><span>${esc(text)}</span>`;
+      }
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (!supabaseClient || isRemoteUpdating) return;
+      clearTimeout(saveTimer);
+      setSyncStatus('saving', 'Guardando cambios…');
+      saveTimer = setTimeout(async () => {
+        try {
+          const { error } = await supabaseClient
+            .from(SUPABASE_TABLE)
+            .upsert({ id: SUPABASE_ROW_ID, data: state, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+          if (error) throw error;
+          setSyncStatus('ok', 'Sincronizado en tiempo real');
+        } catch (err) {
+          console.error('Supabase save error:', err);
+          setSyncStatus('err', 'Modo local (sin conexión nube)');
+        }
+      }, 250);
+    }
+
+    async function initSupabase() {
+      try {
+        if (!window.supabase || !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+          setSyncStatus('err', 'Modo local');
+          return;
+        }
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { data, error } = await supabaseClient
+          .from(SUPABASE_TABLE)
+          .select('data')
+          .eq('id', SUPABASE_ROW_ID)
+          .maybeSingle();
+
+        if (error) throw error;
+        if (data && data.data) {
+          isRemoteUpdating = true;
+          state = normalizeState(data.data);
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          isRemoteUpdating = false;
+          populateLoginSelects();
+          if (session) renderAll();
+        } else {
+          await supabaseClient
+            .from(SUPABASE_TABLE)
+            .upsert({ id: SUPABASE_ROW_ID, data: state, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        }
+        setSyncStatus('ok', 'Sincronizado en tiempo real');
+
+        supabaseClient
+          .channel('suma_realtime')
+          .on('postgres_changes', { event: '*', schema: 'public', table: SUPABASE_TABLE, filter: `id=eq.${SUPABASE_ROW_ID}` }, payload => {
+            if (!payload.new || !payload.new.data) return;
+            isRemoteUpdating = true;
+            state = normalizeState(payload.new.data);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+            isRemoteUpdating = false;
+            populateLoginSelects();
+            if (session) renderAll();
+          })
+          .subscribe();
+      } catch (err) {
+        console.warn('Supabase init warning:', err);
+        setSyncStatus('err', 'Modo local (error conexión nube)');
+      }
+    }
+
+    // =========================================================================
+    // MODALES
+    // =========================================================================
+    function openModal({ title, body, buttons = [] }) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `
+        <div id="modal-overlay" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 class="font-black text-base text-slate-900">${esc(title)}</h3>
+              <button id="modal-close-x" type="button" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 font-bold transition">✕</button>
+            </div>
+            <div class="p-5 overflow-y-auto">${body}</div>
+            ${buttons.length ? `
+              <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                ${buttons.map((b, i) => `<button type="button" data-modal-btn="${i}" class="${b.className || 'px-4 py-2 rounded-xl bg-slate-200 text-slate-800 text-xs font-extrabold'}">${esc(b.label)}</button>`).join('')}
+              </div>` : ''}
+          </div>
+        </div>
+      `;
+      const close = () => { root.innerHTML = ''; };
+      document.getElementById('modal-close-x').onclick = close;
+      document.getElementById('modal-overlay').onclick = e => { if (e.target.id === 'modal-overlay') close(); };
+      buttons.forEach((b, i) => {
+        const btn = root.querySelector(`[data-modal-btn="${i}"]`);
+        if (btn) btn.onclick = () => b.onClick && b.onClick(close);
+      });
+    }
+
+    // =========================================================================
+    // LOGIN Y ACCESO OCULTO DE ENCARGADO (5 CLICS EN EL LOGO)
+    // =========================================================================
+    let logoClickCount = 0;
+    let logoClickTimer = null;
+
+    document.getElementById('secret-logo-btn').onclick = () => {
+      logoClickCount++;
+      clearTimeout(logoClickTimer);
+      logoClickTimer = setTimeout(() => { logoClickCount = 0; }, 2000);
+      if (logoClickCount >= 5) {
+        logoClickCount = 0;
+        document.getElementById('login-role-tabs').classList.remove('hidden');
+        switchLoginRole('mgr');
+        showToast('Modo Encargado desbloqueado');
+      }
+    };
+
+    function switchLoginRole(role) {
+      const empTab = document.getElementById('tab-role-emp');
+      const mgrTab = document.getElementById('tab-role-mgr');
+      const empForm = document.getElementById('form-login-emp');
+      const mgrForm = document.getElementById('form-login-mgr');
+      if (role === 'mgr') {
+        mgrTab.className = 'py-2.5 text-sm font-extrabold rounded-xl bg-white text-slate-900 shadow-sm transition';
+        empTab.className = 'py-2.5 text-sm font-extrabold rounded-xl text-slate-500 hover:text-slate-800 transition';
+        empForm.classList.add('hidden');
+        mgrForm.classList.remove('hidden');
+      } else {
+        empTab.className = 'py-2.5 text-sm font-extrabold rounded-xl bg-white text-[#E30613] shadow-sm transition';
+        mgrTab.className = 'py-2.5 text-sm font-extrabold rounded-xl text-slate-500 hover:text-slate-800 transition';
+        mgrForm.classList.add('hidden');
+        empForm.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('tab-role-emp').onclick = () => switchLoginRole('emp');
+    document.getElementById('tab-role-mgr').onclick = () => switchLoginRole('mgr');
+
+    function populateLoginSelects() {
+      const empStore = document.getElementById('login-emp-store');
+      const mgrStore = document.getElementById('login-mgr-store');
+      const curEmp = empStore.value || state.stores[0].id;
+      const curMgr = mgrStore.value || state.stores[0].id;
+      const opts = state.stores.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+      empStore.innerHTML = opts;
+      mgrStore.innerHTML = opts;
+      empStore.value = state.stores.some(s => s.id === curEmp) ? curEmp : state.stores[0].id;
+      mgrStore.value = state.stores.some(s => s.id === curMgr) ? curMgr : state.stores[0].id;
+      populateEmpUsers();
+    }
+
+    function populateEmpUsers() {
+      const storeId = document.getElementById('login-emp-store').value;
+      const sel = document.getElementById('login-emp-user');
+      const list = state.employees.filter(e => e.storeId === storeId && e.role !== 'manager');
+      if (!list.length) {
+        sel.innerHTML = '<option value="">Aún no hay empleados en esta tienda</option>';
+      } else {
+        sel.innerHTML = list.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
+      }
+    }
+
+    document.getElementById('login-emp-store').onchange = populateEmpUsers;
+
+    document.getElementById('form-login-emp').onsubmit = e => {
+      e.preventDefault();
+      const err = document.getElementById('login-emp-error');
+      const empId = document.getElementById('login-emp-user').value;
+      const pin = document.getElementById('login-emp-pin').value.trim();
+      const emp = getEmp(empId);
+      if (!emp || emp.pin !== pin) {
+        err.textContent = !emp ? 'No hay empleados en esta tienda todavía.' : 'PIN incorrecto.';
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+      session = { userId: emp.id, storeId: emp.storeId, role: 'employee', name: emp.name };
+      const remember = document.getElementById('login-remember');
+      if (!remember || remember.checked) {
+        localStorage.setItem(STORAGE_SESSION, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(STORAGE_SESSION);
+      }
+      document.getElementById('login-emp-pin').value = '';
+      enterApp();
+    };
+
+    document.getElementById('form-login-mgr').onsubmit = e => {
+      e.preventDefault();
+      const err = document.getElementById('login-mgr-error');
+      const storeId = document.getElementById('login-mgr-store').value;
+      const pin = document.getElementById('login-mgr-pin').value.trim();
+      const store = getStore(storeId);
+      if (store.managerPin !== pin) {
+        err.textContent = 'PIN de encargado incorrecto.';
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+      const mgr = state.employees.find(x => x.storeId === storeId && x.role === 'manager');
+      session = { userId: mgr ? mgr.id : `mgr_${storeId}`, storeId, role: 'manager', name: 'ENCARGADO' };
+      localStorage.setItem(STORAGE_SESSION, JSON.stringify(session));
+      document.getElementById('login-mgr-pin').value = '';
+      enterApp();
+    };
+
+    function logout() {
+      session = null;
+      localStorage.removeItem(STORAGE_SESSION);
+      document.getElementById('app-screen').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      document.getElementById('login-role-tabs').classList.add('hidden');
+      switchLoginRole('emp');
+      populateLoginSelects();
+    }
+
+    document.getElementById('btn-logout').onclick = logout;
+
+    function enterApp() {
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      activeTab = 'schedules';
+      renderAll();
+    }
+
+    // =========================================================================
+    // RENDER PRINCIPAL
+    // =========================================================================
+    function renderNav() {
+      const tabs = [
+        { id: 'schedules', label: '📅 Horarios' },
+        { id: 'tasks', label: '✅ Tareas' },
+        { id: 'hours', label: '⏱ Horas' },
+        { id: 'vacations', label: '🏖 Vacaciones' }
+      ];
+      if (isManager()) tabs.push({ id: 'team', label: '👥 Equipo' });
+      const nav = document.getElementById('app-nav');
+      nav.innerHTML = tabs.map(t => `
+        <button type="button" data-tab="${t.id}" class="shrink-0 px-4 py-2 rounded-full text-xs sm:text-[13px] font-extrabold transition ${activeTab === t.id ? 'bg-[#E30613] text-white shadow-sm shadow-red-600/20' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'}">
+          ${t.label}
+        </button>
+      `).join('');
+      nav.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.onclick = () => {
+          activeTab = btn.dataset.tab;
+          renderAll();
+        };
+      });
+    }
+
+    function renderTomorrowBanner() {
+      const el = document.getElementById('tomorrow-banner');
+      if (!session || isManager()) { el.innerHTML = ''; return; }
+      const tomorrow = addDays(toISODate(new Date()), 1);
+      const weeks = state.schedules[currentStoreId()] || [];
+      let shift = null;
+      for (const w of weeks) {
+        const diff = Math.round((new Date(tomorrow + 'T00:00:00') - new Date(w.start + 'T00:00:00')) / 86400000);
+        if (diff >= 0 && diff <= 6) {
+          const row = w.rows && w.rows[session.userId];
+          if (row && row.shifts && row.shifts[diff]) shift = row.shifts[diff];
+          break;
+        }
+      }
+      if (!shift) { el.innerHTML = ''; return; }
+      el.innerHTML = `
+        <div class="rounded-2xl bg-[#EAFF00] text-slate-900 px-4 py-3 flex items-center justify-between gap-2 shadow-sm border border-yellow-300">
+          <div class="text-xs sm:text-sm font-black">Tu turno de mañana: <span class="underline">${esc(shift)}</span></div>
+          <span class="text-[11px] font-bold opacity-75">${esc(tomorrow)}</span>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      if (!session) return;
+      const store = getStore(currentStoreId());
+      document.getElementById('hdr-store-name').textContent = store.name;
+      document.getElementById('hdr-user-name').textContent = session.name;
+      const badge = document.getElementById('hdr-role-badge');
+      badge.textContent = isManager() ? 'Encargado' : 'Empleado';
+      badge.className = isManager()
+        ? 'hidden sm:inline-flex text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-slate-900 text-white'
+        : 'hidden sm:inline-flex text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-red-50 text-[#E30613]';
+
+      renderNav();
+      renderTomorrowBanner();
+
+      const container = document.getElementById('app-content');
+      if (activeTab === 'schedules') renderSchedules(container);
+      else if (activeTab === 'tasks') renderTasks(container);
+      else if (activeTab === 'hours') renderHours(container);
+      else if (activeTab === 'vacations') renderVacations(container);
+      else if (activeTab === 'team' && isManager()) renderTeam(container);
+    }
+
+    // =========================================================================
+    // PESTAÑA 1: HORARIOS (CON IA GEMINI + FOTO + ZOOM + HOY EN #EAFF00)
+    // =========================================================================
+    function renderSchedules(container) {
+      const storeId = currentStoreId();
+      const weeks = state.schedules[storeId] || (state.schedules[storeId] = createEmptyWeeks());
+      if (activeWeekIdx >= weeks.length) activeWeekIdx = 0;
+      const week = weeks[activeWeekIdx];
+      const emps = getStoreEmployees(true);
+      const dayLabels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+      const todayIso = toISODate(new Date());
+
+      const dayHeaders = dayLabels.map((lbl, i) => {
+        const dIso = addDays(week.start, i);
+        const dayNum = Number(dIso.slice(8, 10));
+        const isToday = dIso === todayIso;
+        return { lbl, dayNum, dIso, isToday };
+      });
+
+      const myRow = (week.rows && week.rows[session.userId]) || { shifts: ['-', '-', '-', '-', '-', '-', '-'], hours: '-' };
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <!-- Selector de semanas -->
+          <div class="flex flex-wrap items-center gap-2">
+            ${weeks.map((w, i) => `
+              <button type="button" data-week-idx="${i}" class="px-4 py-2 rounded-full text-xs font-extrabold transition ${i === activeWeekIdx ? 'bg-[#E30613] text-white shadow-sm shadow-red-600/20' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">
+                ${esc(w.label)}
+              </button>
+            `).join('')}
+          </div>
+
+          ${!isManager() ? `
+            <!-- Tarjeta personal del empleado -->
+            <div class="card-soft rounded-3xl p-5">
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="font-black text-base text-slate-900">Mi horario de la semana</h2>
+                <span class="px-3 py-1 rounded-full bg-slate-100 text-xs font-black text-slate-800">${esc(myRow.hours || '-')} h</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-7 gap-2">
+                ${dayHeaders.map((dh, i) => `
+                  <div class="rounded-2xl p-3 border text-center ${dh.isToday ? 'hoy-cell border-yellow-400 shadow-sm' : 'bg-slate-50 border-slate-200/80'}">
+                    <div class="text-[11px] font-black opacity-75">${dh.lbl} ${dh.dayNum} ${dh.isToday ? '· HOY' : ''}</div>
+                    <div class="mt-1 text-xs font-extrabold break-words">${esc((myRow.shifts && myRow.shifts[i]) || '-')}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Tabla completa de la semana -->
+          <div class="card-soft rounded-3xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[760px]">
+                <thead>
+                  <tr class="bg-slate-50/90 border-b border-slate-200 text-[11px] font-black uppercase tracking-wide text-slate-500">
+                    <th class="px-4 py-3.5">Empleado</th>
+                    ${dayHeaders.map(dh => `
+                      <th class="px-2 py-3.5 text-center ${dh.isToday ? 'hoy-cell' : ''}">
+                        <div>${dh.lbl} ${dh.dayNum}</div>
+                        ${dh.isToday ? '<div class="text-[9px] font-black tracking-wider">HOY</div>' : ''}
+                      </th>
+                    `).join('')}
+                    <th class="px-3 py-3.5 text-center">Horas</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${emps.map(emp => {
+                    const row = (week.rows && week.rows[emp.id]) || { shifts: ['-', '-', '-', '-', '-', '-', '-'], hours: '-' };
+                    const isMe = emp.id === session.userId;
+                    return `
+                      <tr class="${isMe && !isManager() ? 'bg-red-50/40' : 'hover:bg-slate-50/70'} transition-colors">
+                        <td class="px-4 py-3.5 font-extrabold text-xs text-slate-900 whitespace-nowrap">
+                          <div class="flex items-center gap-2.5">
+                            <span class="w-3 h-3 rounded-full shrink-0 shadow-xs" style="background:${esc(emp.color || '#E30613')}"></span>
+                            <span>${esc(emp.name)}</span>
+                          </div>
+                        </td>
+                        ${dayHeaders.map((dh, dIdx) => {
+                          const val = (row.shifts && row.shifts[dIdx]) || '-';
+                          const isLibre = val.toUpperCase() === 'LIBRE';
+                          return `
+                            <td data-edit-cell="${isManager() ? `${emp.id}|${dIdx}` : ''}" class="px-2 py-3.5 text-center text-[11px] font-bold border-l border-slate-100 ${dh.isToday ? 'hoy-cell' : isLibre ? 'bg-emerald-50/80 text-emerald-700' : 'text-slate-700'} ${isManager() ? 'cursor-pointer hover:ring-2 hover:ring-inset hover:ring-[#E30613]/40' : ''}">
+                              ${esc(val)}
+                            </td>
+                          `;
+                        }).join('')}
+                        <td data-edit-hours="${isManager() ? emp.id : ''}" class="px-3 py-3.5 text-center text-xs font-black text-slate-900 border-l border-slate-100 ${isManager() ? 'cursor-pointer hover:bg-slate-100' : ''}">
+                          ${esc(row.hours || '-')}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Foto del cuadrante + IA -->
+          <div class="card-soft rounded-3xl p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="font-black text-sm text-slate-900">Foto del cuadrante (${esc(week.label)})</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                ${week.photo ? `
+                  <div class="flex items-center gap-1 bg-slate-100 rounded-xl px-2 py-1">
+                    <button id="btn-zoom-out" type="button" class="w-6 h-6 font-black text-slate-700 hover:bg-white rounded-lg">−</button>
+                    <span class="text-[11px] font-bold w-10 text-center">${photoZoom}%</span>
+                    <button id="btn-zoom-in" type="button" class="w-6 h-6 font-black text-slate-700 hover:bg-white rounded-lg">+</button>
+                  </div>
+                ` : ''}
+                ${isManager() ? `
+                  ${week.photo ? `<button id="btn-ai-parse" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition">✨ Interpretar con IA</button>` : ''}
+                  <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-[#E30613] hover:bg-[#c80511] text-white text-xs font-extrabold shadow-sm transition">
+                    ${week.photo ? 'Cambiar foto' : 'Subir foto'}
+                    <input id="input-week-photo" type="file" accept="image/*" class="hidden" />
+                  </label>
+                  ${week.photo ? `<button id="btn-remove-photo" type="button" class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-[#E30613] text-xs font-extrabold transition">Quitar</button>` : ''}
+                ` : ''}
+              </div>
+            </div>
+            ${week.photo ? `
+              <div class="overflow-auto rounded-2xl border border-slate-200 bg-slate-50 p-2 max-h-[600px]">
+                <img src="${week.photo}" alt="Cuadrante semanal" style="width:${photoZoom}%; max-width:none;" class="rounded-xl mx-auto block" />
+              </div>
+            ` : `
+              <div class="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 py-10 text-center text-xs font-semibold text-slate-400">
+                ${isManager() ? 'Sube una foto del cuadrante para mostrarla al equipo o interpretarla automáticamente con IA.' : 'El encargado aún no ha subido la foto del cuadrante de esta semana.'}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+
+      container.querySelectorAll('[data-week-idx]').forEach(btn => {
+        btn.onclick = () => {
+          activeWeekIdx = Number(btn.dataset.weekIdx);
+          renderSchedules(container);
+        };
+      });
+
+      if (isManager()) {
+        container.querySelectorAll('[data-edit-cell]').forEach(cell => {
+          const val = cell.dataset.editCell;
+          if (!val) return;
+          cell.onclick = () => {
+            const [empId, dIdxStr] = val.split('|');
+            const dIdx = Number(dIdxStr);
+            const emp = getEmp(empId);
+            if (!week.rows) week.rows = {};
+            if (!week.rows[empId]) week.rows[empId] = { shifts: ['-', '-', '-', '-', '-', '-', '-'], hours: '-' };
+            const current = week.rows[empId].shifts[dIdx] || '-';
+            openModal({
+              title: `${emp ? emp.name : ''} · ${dayLabels[dIdx]}`,
+              body: `
+                <div class="space-y-3">
+                  <input id="edit-shift-input" type="text" value="${esc(current)}" class="w-full px-4 py-3 rounded-2xl border border-slate-200 font-bold text-sm focus:outline-none focus:ring-2 focus:ring-[#E30613]/25" />
+                  <div class="flex flex-wrap gap-1.5">
+                    ${['LIBRE', '-', '8:00 a 14:30', '17:00 a 20:30', '8:00 a 14:30 / 17:00 a 20:30'].map(preset => `
+                      <button type="button" data-preset="${esc(preset)}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">${esc(preset)}</button>
+                    `).join('')}
+                  </div>
+                </div>
+              `,
+              buttons: [
+                { label: 'Cancelar', className: 'px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold', onClick: close => close() },
+                {
+                  label: 'Guardar',
+                  className: 'px-4 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold',
+                  onClick: close => {
+                    week.rows[empId].shifts[dIdx] = document.getElementById('edit-shift-input').value.trim() || '-';
+                    saveState();
+                    close();
+                    renderSchedules(container);
+                  }
+                }
+              ]
+            });
+            document.querySelectorAll('[data-preset]').forEach(pBtn => {
+              pBtn.onclick = () => { document.getElementById('edit-shift-input').value = pBtn.dataset.preset; };
+            });
+          };
+        });
+
+        container.querySelectorAll('[data-edit-hours]').forEach(td => {
+          const empId = td.dataset.editHours;
+          if (!empId) return;
+          td.onclick = () => {
+            const emp = getEmp(empId);
+            if (!week.rows) week.rows = {};
+            if (!week.rows[empId]) week.rows[empId] = { shifts: ['-', '-', '-', '-', '-', '-', '-'], hours: '-' };
+            openModal({
+              title: `Horas semanales · ${emp ? emp.name : ''}`,
+              body: `<input id="edit-hours-input" type="text" value="${esc(week.rows[empId].hours || '')}" placeholder="Ej: 32.5" class="w-full px-4 py-3 rounded-2xl border border-slate-200 font-bold text-sm" />`,
+              buttons: [
+                { label: 'Cancelar', className: 'px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold', onClick: close => close() },
+                {
+                  label: 'Guardar',
+                  className: 'px-4 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold',
+                  onClick: close => {
+                    week.rows[empId].hours = document.getElementById('edit-hours-input').value.trim() || '-';
+                    saveState();
+                    close();
+                    renderSchedules(container);
+                  }
+                }
+              ]
+            });
+          };
+        });
+
+        const fileInput = document.getElementById('input-week-photo');
+        if (fileInput) {
+          fileInput.onchange = e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+              week.photo = ev.target.result;
+              saveState();
+              renderSchedules(container);
+              showToast('Foto guardada');
+            };
+            reader.readAsDataURL(file);
+          };
+        }
+
+        const rmBtn = document.getElementById('btn-remove-photo');
+        if (rmBtn) {
+          rmBtn.onclick = () => {
+            week.photo = null;
+            saveState();
+            renderSchedules(container);
+          };
+        }
+
+        const aiBtn = document.getElementById('btn-ai-parse');
+        if (aiBtn) aiBtn.onclick = () => openAiScheduleModal(week, container);
+      }
+
+      const zIn = document.getElementById('btn-zoom-in');
+      const zOut = document.getElementById('btn-zoom-out');
+      if (zIn) zIn.onclick = () => { photoZoom = Math.min(220, photoZoom + 20); renderSchedules(container); };
+      if (zOut) zOut.onclick = () => { photoZoom = Math.max(60, photoZoom - 20); renderSchedules(container); };
+    }
+
+    function openAiScheduleModal(week, container) {
+      const emps = getStoreEmployees(true);
+      const empNames = emps.map(e => e.name).join(', ');
+      const savedKey = (() => { try { return localStorage.getItem(STORAGE_GEMINI_KEY) || ''; } catch (e) { return ''; } })();
+      const aiPrompt = `Lee esta tabla de horario semanal de supermercado FILA POR FILA (respetando estrictamente la alineación horizontal: cada nombre en la primera columna de la izquierda va con los 7 días de SU MISMA FILA horizontal y su total de la última columna "HORAS").\nDevuélveme ÚNICAMENTE un JSON válido (sin texto extra, sin markdown) con este formato exacto:\n{\n  "rows": [\n    { "name": "NOMBRE_EXACTO_DE_LA_FILA", "shifts": ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"], "hours": "32.5" }\n  ]\n}\nReglas obligatorias:\n- NO intercambies ni desplaces filas entre empleados. Comprueba dos veces el nombre a la izquierda de cada fila.\n- Usa exactamente "LIBRE" en los días libres y "-" donde ponga guion.\n- Si una celda tiene dos líneas de turno (mañana y tarde), júntalas con " / ".\n- Nombres del equipo actual: ${empNames}.`;
+
+      openModal({
+        title: '✨ Interpretar foto de horario con IA',
+        body: `
+          <div class="space-y-4">
+            <div class="rounded-2xl bg-indigo-50 border border-indigo-100 p-3 text-xs text-indigo-900">
+              <strong>Opción 1 (Automática con API de Gemini):</strong> Introduce tu clave de Gemini una sola vez y pulsa <em>Leer foto ahora</em>.
+            </div>
+            <div>
+              <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Gemini API Key (se guarda en tu navegador)</label>
+              <div class="flex gap-2">
+                <input id="ai-gemini-key" type="password" value="${esc(savedKey)}" placeholder="AIza..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono" />
+                <button id="btn-ai-run" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold whitespace-nowrap">Leer foto ahora</button>
+              </div>
+              <p id="ai-status" class="hidden mt-2 text-xs font-bold"></p>
+            </div>
+            <div class="border-t border-slate-100 pt-3">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-black text-slate-700">Opción 2 (Gratis sin API Key): Pegar JSON</span>
+                <button id="btn-ai-copy-prompt" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700">Copiar prompt</button>
+              </div>
+              <textarea id="ai-json-input" rows="5" placeholder='Pega aquí el JSON devuelto por ChatGPT o Gemini: { "rows": [ ... ] }' class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"></textarea>
+            </div>
+          </div>
+        `,
+        buttons: [
+          { label: 'Cancelar', className: 'px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold', onClick: close => close() },
+          {
+            label: 'Aplicar al cuadrante',
+            className: 'px-4 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold',
+            onClick: close => {
+              const raw = document.getElementById('ai-json-input').value.trim();
+              if (!raw) { showToast('Pega el JSON primero'); return; }
+              try {
+                const cleaned = raw.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+                const parsed = JSON.parse(cleaned);
+                if (!parsed || !Array.isArray(parsed.rows)) throw new Error('Formato inválido');
+                if (!week.rows) week.rows = {};
+                let applied = 0;
+                parsed.rows.forEach(r => {
+                  const rName = String(r.name || '').trim().toUpperCase();
+                  const emp = emps.find(e => e.name.toUpperCase() === rName || e.name.toUpperCase().includes(rName) || rName.includes(e.name.toUpperCase()));
+                  if (!emp) return;
+                  const shifts = Array.isArray(r.shifts) ? r.shifts.slice(0, 7).map(s => String(s || '-').trim()) : ['-', '-', '-', '-', '-', '-', '-'];
+                  while (shifts.length < 7) shifts.push('-');
+                  week.rows[emp.id] = { shifts, hours: String(r.hours || '-').trim() };
+                  applied++;
+                });
+                saveState();
+                close();
+                renderSchedules(container);
+                showToast(`Cuadrante actualizado (${applied} empleados)`);
+              } catch (err) {
+                showToast('Error al leer JSON: revisa el formato');
+              }
+            }
+          }
+        ]
+      });
+
+      document.getElementById('btn-ai-copy-prompt').onclick = () => {
+        navigator.clipboard?.writeText(aiPrompt).then(() => showToast('Prompt copiado')).catch(() => showToast('No se pudo copiar'));
+      };
+
+      document.getElementById('btn-ai-run').onclick = async () => {
+        const key = document.getElementById('ai-gemini-key').value.trim();
+        const statusEl = document.getElementById('ai-status');
+        if (!key) {
+          statusEl.className = 'mt-2 text-xs font-bold text-[#E30613]';
+          statusEl.textContent = 'Introduce tu Gemini API Key primero.';
+          statusEl.classList.remove('hidden');
+          return;
+        }
+        try { localStorage.setItem(STORAGE_GEMINI_KEY, key); } catch (e) {}
+        statusEl.className = 'mt-2 text-xs font-bold text-indigo-700';
+        statusEl.textContent = 'Analizando imagen con Gemini…';
+        statusEl.classList.remove('hidden');
+
+        try {
+          const match = String(week.photo).match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+          if (!match) throw new Error('Imagen no válida');
+          const mimeType = match[1];
+          const base64Data = match[2];
+
+          const callModel = async (modelName) => {
+            return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                generationConfig: { temperature: 0 },
+                contents: [{
+                  parts: [
+                    { text: aiPrompt },
+                    { inline_data: { mime_type: mimeType, data: base64Data } }
+                  ]
+                }]
+              })
+            });
+          };
+
+          let res = await callModel('gemini-3-flash-preview');
+          if (res.status === 404) {
+            const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+            const listData = await listRes.json();
+            const candidate = (listData.models || []).find(m =>
+              Array.isArray(m.supportedGenerationMethods) &&
+              m.supportedGenerationMethods.includes('generateContent') &&
+              /gemini/i.test(m.name) &&
+              /flash/i.test(m.name)
+            ) || (listData.models || []).find(m =>
+              Array.isArray(m.supportedGenerationMethods) &&
+              m.supportedGenerationMethods.includes('generateContent') &&
+              /gemini/i.test(m.name)
+            );
+            if (candidate && candidate.name) {
+              res = await callModel(candidate.name.replace(/^models\//, ''));
+            }
+          }
+
+          if (!res.ok) {
+            const errTxt = await res.text();
+            throw new Error(`Error API (${res.status}): ${errTxt.slice(0, 120)}`);
+          }
+          const json = await res.json();
+          const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          if (!text) throw new Error('Respuesta vacía de Gemini');
+          const cleaned = text.replace(/```json/gi, '').replace(/```/g, '').trim();
+          document.getElementById('ai-json-input').value = cleaned;
+          statusEl.className = 'mt-2 text-xs font-bold text-emerald-700';
+          statusEl.textContent = '¡Listo! Revisa el JSON y pulsa «Aplicar al cuadrante».';
+        } catch (err) {
+          statusEl.className = 'mt-2 text-xs font-bold text-[#E30613]';
+          statusEl.textContent = err.message || 'Error al interpretar la foto';
+        }
+      };
+    }
+
+    // =========================================================================
+    // PESTAÑA 2: TAREAS DIARIAS
+    // =========================================================================
+    function renderTasks(container) {
+      const storeId = currentStoreId();
+      const tasks = state.tasks.filter(t => t.storeId === storeId);
+      const pending = tasks.filter(t => !t.done);
+      const done = tasks.filter(t => t.done);
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          ${isManager() ? `
+            <form id="form-add-task" class="card-soft rounded-3xl p-4 flex flex-col sm:flex-row gap-2.5">
+              <input id="task-text" type="text" required placeholder="Nueva tarea para el equipo…" class="flex-1 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E30613]/25" />
+              <button type="submit" class="px-5 py-3 rounded-2xl bg-[#E30613] hover:bg-[#c80511] text-white text-sm font-black shadow-sm">
+                Añadir tarea
+              </button>
+            </form>
+          ` : ''}
+
+          <div class="card-soft rounded-3xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="font-black text-base text-slate-900">Pendientes (${pending.length})</h2>
+              ${isManager() && done.length ? `<button id="btn-clear-done-tasks" type="button" class="text-xs font-extrabold text-[#E30613] hover:underline">Limpiar completadas</button>` : ''}
+            </div>
+            ${!pending.length ? '<div class="text-xs text-slate-400 font-semibold py-4 text-center">No hay tareas pendientes.</div>' : `
+              <div class="space-y-2">
+                ${pending.map(t => `
+                  <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/70">
+                    <button type="button" data-toggle-task="${esc(t.id)}" class="flex items-center gap-3 text-left flex-1 min-w-0">
+                      <span class="w-6 h-6 rounded-full border-2 border-slate-300 bg-white shrink-0"></span>
+                      <span class="text-sm font-bold text-slate-900 break-words">${esc(t.text)}</span>
+                    </button>
+                    ${isManager() ? `<button type="button" data-del-task="${esc(t.id)}" class="px-2.5 py-1.5 rounded-xl bg-red-50 text-[#E30613] text-xs font-extrabold">Borrar</button>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+
+          <div class="card-soft rounded-3xl p-5 space-y-3">
+            <h2 class="font-black text-base text-slate-900">Completadas (${done.length})</h2>
+            ${!done.length ? '<div class="text-xs text-slate-400 font-semibold py-4 text-center">Aún no se ha completado ninguna tarea.</div>' : `
+              <div class="space-y-2">
+                ${done.map(t => `
+                  <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/60">
+                    <button type="button" data-toggle-task="${esc(t.id)}" class="flex items-center gap-3 text-left flex-1 min-w-0">
+                      <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-black shrink-0">✓</span>
+                      <div class="min-w-0">
+                        <div class="text-sm font-bold text-slate-600 line-through break-words">${esc(t.text)}</div>
+                        <div class="text-[11px] font-semibold text-emerald-700">${esc(t.doneBy || '')} · ${esc(t.doneAt || '')}</div>
+                      </div>
+                    </button>
+                    ${isManager() ? `<button type="button" data-del-task="${esc(t.id)}" class="px-2.5 py-1.5 rounded-xl bg-red-50 text-[#E30613] text-xs font-extrabold">Borrar</button>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+
+      const form = document.getElementById('form-add-task');
+      if (form) {
+        form.onsubmit = e => {
+          e.preventDefault();
+          const txt = document.getElementById('task-text').value.trim();
+          if (!txt) return;
+          state.tasks.unshift({ id: uid('task'), storeId, text: txt, done: false, doneBy: null, doneAt: null });
+          saveState();
+          renderTasks(container);
+        };
+      }
+
+      const clearBtn = document.getElementById('btn-clear-done-tasks');
+      if (clearBtn) {
+        clearBtn.onclick = () => {
+          openModal({
+            title: 'Limpiar tareas completadas',
+            body: '<p class="text-sm text-slate-600">¿Quieres eliminar todas las tareas completadas de esta tienda?</p>',
+            buttons: [
+              { label: 'Cancelar', className: 'px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold', onClick: close => close() },
+              {
+                label: 'Limpiar',
+                className: 'px-4 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold',
+                onClick: close => {
+                  state.tasks = state.tasks.filter(t => !(t.storeId === storeId && t.done));
+                  saveState();
+                  close();
+                  renderTasks(container);
+                }
+              }
+            ]
+          });
+        };
+      }
+
+      container.querySelectorAll('[data-toggle-task]').forEach(btn => {
+        btn.onclick = () => {
+          const t = state.tasks.find(x => x.id === btn.dataset.toggleTask);
+          if (!t) return;
+          t.done = !t.done;
+          if (t.done) {
+            t.doneBy = session.name;
+            t.doneAt = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+          } else {
+            t.doneBy = null;
+            t.doneAt = null;
+          }
+          saveState();
+          renderTasks(container);
+        };
+      });
+
+      container.querySelectorAll('[data-del-task]').forEach(btn => {
+        btn.onclick = () => {
+          state.tasks = state.tasks.filter(x => x.id !== btn.dataset.delTask);
+          saveState();
+          renderTasks(container);
+        };
+      });
+    }
+
+    // =========================================================================
+    // PESTAÑA 3: HORAS
+    // =========================================================================
+    function renderHours(container) {
+      const storeId = currentStoreId();
+      const sName = getStore(storeId).name;
+      const emps = getStoreEmployees(false);
+      let records = state.hours.filter(h => h.storeId === storeId);
+      if (!isManager()) {
+        records = records.filter(h => h.empId === session.userId);
+      } else if (hourFilterEmp !== 'all') {
+        records = records.filter(h => h.empId === hourFilterEmp);
+      }
+      const total = records.reduce((acc, r) => acc + (Number(r.hours) || 0), 0);
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <form id="form-add-hour" class="card-soft rounded-3xl p-5 space-y-3 h-fit">
+            <h2 class="font-black text-base text-slate-900">Registrar horas · ${esc(sName)}</h2>
+            ${isManager() ? `
+              <div>
+                <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Empleado</label>
+                <select id="h-emp" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold">
+                  ${emps.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
+            <div>
+              <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Fecha</label>
+              <input id="h-date" type="date" value="${toISODate(new Date())}" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Horas</label>
+              <input id="h-amount" type="number" step="0.5" min="0.5" placeholder="Ej: 2.5" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Motivo / nota</label>
+              <input id="h-note" type="text" placeholder="Ej: Inventario, cierre…" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-2xl bg-[#E30613] hover:bg-[#c80511] text-white text-sm font-black shadow-sm">
+              Guardar registro
+            </button>
+          </form>
+
+          <div class="lg:col-span-2 card-soft rounded-3xl p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="font-black text-base text-slate-900">Historial de horas</h2>
+                <p class="text-xs font-bold text-slate-500">Total mostrado: <span class="text-[#E30613]">${total.toFixed(1)} h</span></p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${isManager() ? `
+                  <select id="h-filter" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold">
+                    <option value="all">Todos</option>
+                    ${emps.map(e => `<option value="${esc(e.id)}" ${hourFilterEmp === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
+                  </select>
+                ` : ''}
+                <button id="btn-export-wa" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">WhatsApp</button>
+                <button id="btn-export-csv" type="button" class="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">CSV</button>
+              </div>
+            </div>
+
+            ${!records.length ? '<div class="text-xs text-slate-400 font-semibold py-8 text-center">No hay registros de horas todavía.</div>' : `
+              <div class="divide-y divide-slate-100">
+                ${records.map(r => {
+                  const emp = getEmp(r.empId);
+                  return `
+                    <div class="py-3 flex items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <span class="font-extrabold text-sm text-slate-900">${esc(emp ? emp.name : 'Empleado')}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#E30613] text-xs font-black">${esc(r.hours)} h</span>
+                        </div>
+                        <div class="text-xs text-slate-500 font-semibold">${esc(r.date)}${r.note ? ` · ${esc(r.note)}` : ''}</div>
+                      </div>
+                      ${(isManager() || r.empId === session.userId) ? `<button type="button" data-del-hour="${esc(r.id)}" class="px-2.5 py-1.5 rounded-xl bg-red-50 text-[#E30613] text-xs font-extrabold">Borrar</button>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('form-add-hour').onsubmit = e => {
+        e.preventDefault();
+        const empId = isManager() ? document.getElementById('h-emp').value : session.userId;
+        if (!empId) { showToast('Añade empleados primero en Equipo'); return; }
+        state.hours.unshift({
+          id: uid('hr'),
+          storeId,
+          empId,
+          date: document.getElementById('h-date').value,
+          hours: Number(document.getElementById('h-amount').value),
+          note: document.getElementById('h-note').value.trim()
+        });
+        saveState();
+        renderHours(container);
+        showToast('Horas guardadas');
+      };
+
+      const filterEl = document.getElementById('h-filter');
+      if (filterEl) filterEl.onchange = () => { hourFilterEmp = filterEl.value; renderHours(container); };
+
+      container.querySelectorAll('[data-del-hour]').forEach(btn => {
+        btn.onclick = () => {
+          state.hours = state.hours.filter(h => h.id !== btn.dataset.delHour);
+          saveState();
+          renderHours(container);
+        };
+      });
+
+      document.getElementById('btn-export-wa').onclick = () => {
+        const lines = records.map(r => {
+          const emp = getEmp(r.empId);
+          return `• ${r.date} - ${emp ? emp.name : ''}: ${r.hours}h${r.note ? ` (${r.note})` : ''}`;
+        });
+        const txt = `Horas ${sName} (Total: ${total.toFixed(1)}h)\n` + lines.join('\n');
+        navigator.clipboard?.writeText(txt).then(() => showToast('Resumen copiado para WhatsApp')).catch(() => showToast('No se pudo copiar'));
+      };
+
+      document.getElementById('btn-export-csv').onclick = () => {
+        const rows = [['Fecha', 'Empleado', 'Horas', 'Nota']];
+        records.forEach(r => {
+          const emp = getEmp(r.empId);
+          rows.push([r.date, emp ? emp.name : '', r.hours, r.note || '']);
+        });
+        const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `horas_${storeId}.csv`;
+        a.click();
+      };
+    }
+
+    // =========================================================================
+    // PESTAÑA 4: VACACIONES
+    // =========================================================================
+    function renderVacations(container) {
+      const storeId = currentStoreId();
+      const emps = getStoreEmployees(false);
+      const storeVacs = state.vacations.filter(v => v.storeId === storeId);
+      const myEmp = getEmp(session.userId);
+
+      const getEmpVacStats = (empId) => {
+        const emp = getEmp(empId);
+        const total = emp ? (Number(emp.vacationTotal) || 30) : 30;
+        const approved = storeVacs.filter(v => v.empId === empId && v.status === 'approved').reduce((a, v) => a + daysBetween(v.start, v.end), 0);
+        const pending = storeVacs.filter(v => v.empId === empId && v.status === 'pending').reduce((a, v) => a + daysBetween(v.start, v.end), 0);
+        return { total, approved, pending, available: Math.max(0, total - approved) };
+      };
+
+      const year = vacMonth.getFullYear();
+      const month = vacMonth.getMonth();
+      const firstDay = new Date(year, month, 1);
+      const lastDay = new Date(year, month + 1, 0);
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const monthName = vacMonth.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+
+      const visibleVacs = isManager() && vacFilterEmp !== 'all' ? storeVacs.filter(v => v.empId === vacFilterEmp) : storeVacs;
+      const listVacs = isManager() ? storeVacs : storeVacs.filter(v => v.empId === session.userId);
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          ${!isManager() && myEmp ? (() => {
+            const st = getEmpVacStats(myEmp.id);
+            return `
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="card-soft rounded-2xl p-4 text-center"><div class="text-2xl font-black text-slate-900">${st.total}</div><div class="text-[11px] font-bold text-slate-500">Totales</div></div>
+                <div class="card-soft rounded-2xl p-4 text-center"><div class="text-2xl font-black text-emerald-600">${st.approved}</div><div class="text-[11px] font-bold text-slate-500">Aprobados</div></div>
+                <div class="card-soft rounded-2xl p-4 text-center"><div class="text-2xl font-black text-amber-500">${st.pending}</div><div class="text-[11px] font-bold text-slate-500">Pendientes</div></div>
+                <div class="card-soft rounded-2xl p-4 text-center"><div class="text-2xl font-black text-[#E30613]">${st.available}</div><div class="text-[11px] font-bold text-slate-500">Disponibles</div></div>
+              </div>
+            `;
+          })() : ''}
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="lg:col-span-2 card-soft rounded-3xl p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <button id="vac-prev" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 font-black">‹</button>
+                  <h2 class="font-black text-base capitalize text-slate-900 min-w-[150px] text-center">${esc(monthName)}</h2>
+                  <button id="vac-next" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 font-black">›</button>
+                </div>
+                ${isManager() ? `
+                  <select id="vac-filter-emp" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold">
+                    <option value="all">Todo el equipo</option>
+                    ${emps.map(e => `<option value="${esc(e.id)}" ${vacFilterEmp === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
+                  </select>
+                ` : ''}
+              </div>
+
+              <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-black text-slate-400">
+                <div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div>
+              </div>
+              <div class="grid grid-cols-7 gap-1.5">
+                ${Array(startOffset).fill('<div></div>').join('')}
+                ${Array.from({ length: lastDay.getDate() }, (_, i) => {
+                  const day = i + 1;
+                  const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                  const dayHits = visibleVacs.filter(v => v.status !== 'rejected' && iso >= v.start && iso <= v.end);
+                  const isSel = vacSelectStart && ((vacSelectEnd && iso >= vacSelectStart && iso <= vacSelectEnd) || iso === vacSelectStart);
+                  return `
+                    <button type="button" data-vac-day="${iso}" class="h-12 rounded-xl border text-xs font-bold flex flex-col items-center justify-center relative transition ${isSel ? 'bg-[#E30613] text-white border-[#E30613]' : dayHits.length > 1 ? 'bg-amber-100 border-amber-400 text-amber-900' : dayHits.length === 1 ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-slate-50 border-slate-100 hover:bg-slate-100'}">
+                      <span>${day}</span>
+                      ${dayHits.length > 1 ? `<span class="text-[9px] font-black text-amber-700">${dayHits.length}!</span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              <form id="form-req-vac" class="pt-3 border-t border-slate-100 flex flex-wrap items-end gap-2.5">
+                ${isManager() ? `
+                  <div>
+                    <label class="block text-[10px] font-black uppercase text-slate-400 mb-1">Empleado</label>
+                    <select id="vac-emp" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold">
+                      ${emps.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                ` : ''}
+                <div>
+                  <label class="block text-[10px] font-black uppercase text-slate-400 mb-1">Desde</label>
+                  <input id="vac-start" type="date" value="${vacSelectStart || ''}" required class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-black uppercase text-slate-400 mb-1">Hasta</label>
+                  <input id="vac-end" type="date" value="${vacSelectEnd || vacSelectStart || ''}" required class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold" />
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold">Solicitar</button>
+              </form>
+            </div>
+
+            <div class="card-soft rounded-3xl p-5 space-y-3">
+              <h2 class="font-black text-base text-slate-900">Solicitudes</h2>
+              ${!listVacs.length ? '<div class="text-xs text-slate-400 font-semibold py-6 text-center">Sin solicitudes todavía.</div>' : `
+                <div class="space-y-2.5">
+                  ${listVacs.map(v => {
+                    const emp = getEmp(v.empId);
+                    const days = daysBetween(v.start, v.end);
+                    const statusBadge = v.status === 'approved'
+                      ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">Aprobada</span>'
+                      : v.status === 'rejected'
+                        ? '<span class="px-2 py-0.5 rounded-full bg-red-100 text-[#E30613] text-[10px] font-black">Rechazada</span>'
+                        : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">Pendiente</span>';
+                    return `
+                      <div class="p-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-extrabold text-xs text-slate-900">${esc(emp ? emp.name : 'Empleado')}</span>
+                          ${statusBadge}
+                        </div>
+                        <div class="text-xs font-semibold text-slate-600">${esc(v.start)} → ${esc(v.end)} (${days} d)</div>
+                        <div class="flex flex-wrap gap-1.5">
+                          ${isManager() && v.status === 'pending' ? `
+                            <button type="button" data-vac-approve="${esc(v.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">Aprobar</button>
+                            <button type="button" data-vac-reject="${esc(v.id)}" class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-[11px] font-bold">Rechazar</button>
+                          ` : ''}
+                          ${(isManager() || (v.empId === session.userId && v.status === 'pending')) ? `
+                            <button type="button" data-vac-del="${esc(v.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 text-[#E30613] text-[11px] font-bold">Borrar</button>
+                          ` : ''}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('vac-prev').onclick = () => { vacMonth = new Date(year, month - 1, 1); renderVacations(container); };
+      document.getElementById('vac-next').onclick = () => { vacMonth = new Date(year, month + 1, 1); renderVacations(container); };
+      const vf = document.getElementById('vac-filter-emp');
+      if (vf) vf.onchange = () => { vacFilterEmp = vf.value; renderVacations(container); };
+
+      container.querySelectorAll('[data-vac-day]').forEach(btn => {
+        btn.onclick = () => {
+          const iso = btn.dataset.vacDay;
+          if (!vacSelectStart || (vacSelectStart && vacSelectEnd)) {
+            vacSelectStart = iso;
+            vacSelectEnd = null;
+          } else {
+            if (iso < vacSelectStart) { vacSelectEnd = vacSelectStart; vacSelectStart = iso; }
+            else vacSelectEnd = iso;
+          }
+          renderVacations(container);
+        };
+      });
+
+      document.getElementById('form-req-vac').onsubmit = e => {
+        e.preventDefault();
+        const empId = isManager() ? document.getElementById('vac-emp').value : session.userId;
+        const start = document.getElementById('vac-start').value;
+        const end = document.getElementById('vac-end').value;
+        if (!empId || !start || !end || end < start) { showToast('Revisa las fechas'); return; }
+        state.vacations.unshift({ id: uid('vac'), storeId, empId, start, end, status: isManager() ? 'approved' : 'pending' });
+        vacSelectStart = null;
+        vacSelectEnd = null;
+        saveState();
+        renderVacations(container);
+        showToast('Solicitud registrada');
+      };
+
+      container.querySelectorAll('[data-vac-approve]').forEach(b => {
+        b.onclick = () => { const v = state.vacations.find(x => x.id === b.dataset.vacApprove); if (v) v.status = 'approved'; saveState(); renderVacations(container); };
+      });
+      container.querySelectorAll('[data-vac-reject]').forEach(b => {
+        b.onclick = () => { const v = state.vacations.find(x => x.id === b.dataset.vacReject); if (v) v.status = 'rejected'; saveState(); renderVacations(container); };
+      });
+      container.querySelectorAll('[data-vac-del]').forEach(b => {
+        b.onclick = () => { state.vacations = state.vacations.filter(x => x.id !== b.dataset.vacDel); saveState(); renderVacations(container); };
+      });
+    }
+
+    // =========================================================================
+    // PESTAÑA 5: EQUIPO (SOLO ENCARGADO)
+    // =========================================================================
+    function renderTeam(container) {
+      const storeId = currentStoreId();
+      const store = getStore(storeId);
+      const sName = store.name;
+      const emps = getStoreEmployees(true);
+      let selectedColor = PALETTE[0];
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="space-y-4">
+            <form id="form-add-emp" class="card-soft rounded-3xl p-5 space-y-3">
+              <h2 class="font-black text-base text-slate-900">Añadir empleado · ${esc(sName)}</h2>
+              <div>
+                <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Nombre</label>
+                <input id="new-emp-name" type="text" required placeholder="Ej: CARLOS" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold uppercase" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">PIN privado</label>
+                  <input id="new-emp-pin" type="text" inputmode="numeric" maxlength="6" value="1111" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Días vacaciones</label>
+                  <input id="new-emp-vac" type="number" min="0" value="30" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold" />
+                </div>
+              </div>
+              <div id="emp-color-picker" class="flex flex-wrap gap-2 pt-1">
+                ${PALETTE.map((c, i) => `
+                  <button type="button" data-color="${c}" class="w-7 h-7 rounded-full border-2 ${i === 0 ? 'border-slate-900 scale-110' : 'border-transparent'} transition" style="background:${c}"></button>
+                `).join('')}
+              </div>
+              <button type="submit" class="w-full py-3 rounded-2xl bg-[#E30613] hover:bg-[#c80511] text-white text-sm font-black shadow-sm">
+                Añadir al equipo
+              </button>
+            </form>
+
+            <form id="form-mgr-pin" class="card-soft rounded-3xl p-5 space-y-3">
+              <h3 class="font-black text-sm text-slate-900">PIN de Encargado</h3>
+              <div class="flex gap-2">
+                <input id="mgr-new-pin" type="text" inputmode="numeric" value="${esc(store.managerPin)}" required class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Guardar</button>
+              </div>
+            </form>
+
+            <div class="card-soft rounded-3xl p-5 space-y-3">
+              <h3 class="font-black text-sm text-slate-900">Copia de seguridad</h3>
+              <div class="flex gap-2">
+                <button id="btn-backup-export" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Exportar JSON</button>
+                <label class="flex-1 py-2.5 rounded-xl border border-slate-300 text-center text-xs font-extrabold text-slate-700 cursor-pointer hover:bg-slate-50">
+                  Importar JSON
+                  <input id="input-backup-import" type="file" accept="application/json" class="hidden" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-2 card-soft rounded-3xl p-5 space-y-4">
+            <h2 class="font-black text-base text-slate-900">Equipo de ${esc(sName)} (${emps.length})</h2>
+            <div class="divide-y divide-slate-100">
+              ${emps.map(emp => `
+                <div class="py-3.5 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-full text-white font-black text-sm flex items-center justify-center shrink-0 shadow-xs" style="background:${esc(emp.color || '#E30613')}">
+                      ${esc((emp.name || '?').slice(0, 1).toUpperCase())}
+                    </div>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2">
+                        <span class="font-extrabold text-sm text-slate-900 truncate">${esc(emp.name)}</span>
+                        <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${emp.role === 'manager' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}">
+                          ${emp.role === 'manager' ? 'Encargado' : 'Empleado'}
+                        </span>
+                      </div>
+                      <div class="text-xs text-slate-500 font-semibold">
+                        PIN: ${esc(emp.pin)} · Vacaciones: ${esc(emp.vacationTotal || 30)} días
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" data-edit-emp="${esc(emp.id)}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold">Editar</button>
+                    ${emp.role !== 'manager' ? `<button type="button" data-del-emp="${esc(emp.id)}" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-[#E30613] text-xs font-extrabold">Borrar</button>` : ''}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      container.querySelectorAll('[data-color]').forEach(btn => {
+        btn.onclick = () => {
+          selectedColor = btn.dataset.color;
+          container.querySelectorAll('[data-color]').forEach(b => {
+            b.className = `w-7 h-7 rounded-full border-2 transition ${b.dataset.color === selectedColor ? 'border-slate-900 scale-110' : 'border-transparent'}`;
+          });
+        };
+      });
+
+      document.getElementById('form-add-emp').onsubmit = e => {
+        e.preventDefault();
+        const name = document.getElementById('new-emp-name').value.trim().toUpperCase();
+        const pin = document.getElementById('new-emp-pin').value.trim();
+        const vacationTotal = Number(document.getElementById('new-emp-vac').value) || 30;
+        if (!name || !pin) return;
+        state.employees.push({ id: uid('emp'), storeId, name, pin, role: 'employee', color: selectedColor, vacationTotal });
+        saveState();
+        renderTeam(container);
+        showToast(`${name} añadido al equipo`);
+      };
+
+      document.getElementById('form-mgr-pin').onsubmit = e => {
+        e.preventDefault();
+        const newPin = document.getElementById('mgr-new-pin').value.trim();
+        if (!newPin) return;
+        store.managerPin = newPin;
+        const mgr = state.employees.find(x => x.storeId === storeId && x.role === 'manager');
+        if (mgr) mgr.pin = newPin;
+        saveState();
+        renderTeam(container);
+        showToast('PIN de encargado actualizado');
+      };
+
+      container.querySelectorAll('[data-edit-emp]').forEach(btn => {
+        btn.onclick = () => {
+          const emp = getEmp(btn.dataset.editEmp);
+          if (!emp) return;
+          openModal({
+            title: `Editar · ${emp.name}`,
+            body: `
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">PIN</label>
+                  <input id="modal-emp-pin" type="text" value="${esc(emp.pin)}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-bold text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Días vacaciones</label>
+                  <input id="modal-emp-vac" type="number" min="0" value="${esc(emp.vacationTotal || 30)}" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-bold text-sm" />
+                </div>
+              </div>
+            `,
+            buttons: [
+              { label: 'Cancelar', className: 'px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold', onClick: close => close() },
+              {
+                label: 'Guardar',
+                className: 'px-4 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold',
+                onClick: close => {
+                  emp.pin = document.getElementById('modal-emp-pin').value.trim() || emp.pin;
+                  emp.vacationTotal = Number(document.getElementById('modal-emp-vac').value) || 30;
+                  if (emp.role === 'manager') store.managerPin = emp.pin;
+                  saveState();
+                  close();
+                  renderTeam(container);
+                  showToast('Cambios guardados');
+                }
+              }
+            ]
+          });
+        };
+      });
+
+      container.querySelectorAll('[data-del-emp]').forEach(btn => {
+        btn.onclick = () => {
+          const emp = getEmp(btn.dataset.delEmp);
+          if (!emp) return;
+          openModal({
+            title: 'Borrar empleado',
+            body: `<p class="text-sm text-slate-600">¿Seguro que quieres borrar a <strong>${esc(emp.name)}</strong>?</p>`,
+            buttons: [
+              { label: 'Cancelar', className: 'px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold', onClick: close => close() },
+              {
+                label: 'Borrar',
+                className: 'px-4 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold',
+                onClick: close => {
+                  state.employees = state.employees.filter(x => x.id !== emp.id);
+                  saveState();
+                  close();
+                  renderTeam(container);
+                  showToast('Empleado eliminado');
+                }
+              }
+            ]
+          });
+        };
+      });
+
+      document.getElementById('btn-backup-export').onclick = () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `suma_personal_backup_${toISODate(new Date())}.json`;
+        a.click();
+      };
+
+      document.getElementById('input-backup-import').onchange = e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            state = normalizeState(parsed);
+            saveState();
+            renderAll();
+            showToast('Copia restaurada');
+          } catch (err) {
+            showToast('Archivo JSON inválido');
+          }
+        };
+        reader.readAsText(file);
+      };
+    }
+
+    // =========================================================================
+    // ARRANQUE
+    // =========================================================================
+    populateLoginSelects();
+    if (session) enterApp();
+    initSupabase();
+  </script>
+</body>
+</html>
