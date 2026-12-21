@@ -499,7 +499,26 @@
         const emps = getStoreEmployees(true);
         const empNames = emps.map(e => e.name).join(', ');
         const savedKey = (() => { try { return localStorage.getItem(STORAGE_GEMINI_KEY) || ''; } catch (e) { return ''; } })();
-        const aiPrompt = `Lee esta tabla de horario semanal de supermercado FILA POR FILA (respetando estrictamente la alineación horizontal: cada nombre en la primera columna de la izquierda va con los 7 días de SU MISMA FILA horizontal y su total de la última columna "HORAS").\nDevuélveme ÚNICAMENTE un JSON válido (sin texto extra, sin markdown) con este formato exacto:\n{\n  "rows": [\n    { "name": "NOMBRE_EXACTO_DE_LA_FILA", "shifts": ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"], "hours": "32.5" }\n  ]\n}\nReglas obligatorias:\n- NO intercambies ni desplaces filas entre empleados. Comprueba dos veces el nombre a la izquierda de cada fila.\n- Usa exactamente "LIBRE" en los días libres y "-" donde ponga guion.\n- Si una celda tiene dos líneas de turno (mañana y tarde), júntalas con " / ".\n- Nombres del equipo actual: ${empNames}.`;
+        const aiPrompt = `Eres un experto leyendo tablas de horarios de supermercado.
+PASO 1: Mira SOLO la primera columna de la izquierda y lista los nombres de arriba a abajo en orden exacto.
+PASO 2: Para cada fila, lee su nombre en la columna izquierda y sus 7 días (L, M, X, J, V, S, D) y la columna HORAS siguiendo estrictamente ESA MISMA FILA HORIZONTAL (misma línea/borde/fondo de fila).
+Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
+{
+  "rows": [
+    {
+      "rowIndex": 1,
+      "name": "NOMBRE_EXACTO_DE_LA_IZQUIERDA",
+      "shifts": ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
+      "hours": "32.5"
+    }
+  ]
+}
+Reglas críticas:
+- El nombre DEBE coincidir exactamente con los turnos que están a su derecha en la misma fila horizontal. NO desplaces filas ni intercambies nombres.
+- Si una celda dice LIBRE (fondo naranja/amarillo), pon exactamente "LIBRE".
+- Si una celda tiene un guion "-", pon "-".
+- Si una celda tiene dos líneas de horario (mañana y tarde), únelas con " / ".
+- Nombres esperados del equipo: ${empNames}.`;
 
         openModal({
           title: '✨ Interpretar foto de horario con IA',
@@ -575,7 +594,10 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  generationConfig: { temperature: 0 },
+                  generationConfig: {
+                    temperature: 0,
+                    responseMimeType: 'application/json'
+                  },
                   contents: [{
                     parts: [
                       { text: aiPrompt },
@@ -626,15 +648,19 @@
           const rowsArr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.rows) ? parsed.rows : []);
           if (!rowsArr.length) throw new Error('El JSON no contiene filas válidas.');
 
+          const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
           const emps = getStoreEmployees(true);
+          const matchedIds = new Set();
           let updatedCount = 0;
 
           rowsArr.forEach(item => {
-            const rawName = String(item.name || item.empleado || '').trim().toUpperCase();
+            const rawName = norm(item.name || item.empleado || '');
             if (!rawName) return;
-            let emp = emps.find(e => e.name.toUpperCase() === rawName) || emps.find(e => e.name.toUpperCase().includes(rawName) || rawName.includes(e.name.toUpperCase()));
+            let emp = emps.find(e => !matchedIds.has(e.id) && norm(e.name) === rawName)
+              || emps.find(e => !matchedIds.has(e.id) && (norm(e.name).includes(rawName) || rawName.includes(norm(e.name))));
             if (!emp) return;
 
+            matchedIds.add(emp.id);
             const shifts = Array.isArray(item.shifts) ? item.shifts.slice(0, 7).map(s => String(s || '-').trim() || '-') : Array(7).fill('-');
             while (shifts.length < 7) shifts.push('-');
             week.rows[emp.id] = {
