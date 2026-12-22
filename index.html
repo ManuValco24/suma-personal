@@ -1,0 +1,2322 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#E30613" />
+  <title>Control de Personal - SUMA Supermercados</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect x='6' y='6' width='168' height='168' rx='46' fill='%23ffffff' stroke='%23E30613' stroke-width='12'/%3E%3Ctext x='90' y='92' text-anchor='middle' font-family='Nunito,Arial,sans-serif' font-weight='900' font-size='48' fill='%23E30613'%3Esuma%3C/text%3E%3Crect x='46' y='110' width='88' height='28' rx='14' fill='%23E30613'/%3E%3Ctext x='90' y='129' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='14' letter-spacing='1.5' fill='%23ffffff'%3E%E2%9C%93 STAFF%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect x='6' y='6' width='168' height='168' rx='46' fill='%23ffffff' stroke='%23E30613' stroke-width='12'/%3E%3Ctext x='90' y='92' text-anchor='middle' font-family='Nunito,Arial,sans-serif' font-weight='900' font-size='48' fill='%23E30613'%3Esuma%3C/text%3E%3Crect x='46' y='110' width='88' height='28' rx='14' fill='%23E30613'/%3E%3Ctext x='90' y='129' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='14' letter-spacing='1.5' fill='%23ffffff'%3E%E2%9C%93 STAFF%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Nunito:wght@800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --suma-red: #E30613;
+      --suma-red-dark: #B8000B;
+      --suma-bg: #F5F5F7;
+      --suma-text: #1F2937;
+      --suma-neon: #EAFF00;
+    }
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--suma-bg);
+      color: var(--suma-text);
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-overflow-scrolling: touch;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+    .hidden { display: none !important; }
+    input, select, textarea, button { pointer-events: auto !important; color: #111827; }
+    input, select, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+      background-color: #FFFFFF;
+      font-size: 16px;
+      min-height: 44px;
+    }
+    @media (min-width: 768px) {
+      input, select, textarea { font-size: 14px; min-height: 40px; }
+    }
+    .safe-top { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+    .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+    .safe-left { padding-left: env(safe-area-inset-left); }
+    .safe-right { padding-right: env(safe-area-inset-right); }
+    .smooth-scroll { -webkit-overflow-scrolling: touch; }
+    .app-shell-h { min-height: 100dvh; }
+    .suma-logo-text { font-family: 'Nunito', 'Inter', sans-serif; letter-spacing: -0.04em; }
+    .squircle { border-radius: 26%; }
+    .neon-today { background-color: #EAFF00 !important; color: #111827 !important; border-color: #111827 !important; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      @page { size: A4 landscape; margin: 10mm; }
+    }
+    /* Modo oscuro opcional */
+    html.dark body { background-color: #0F172A !important; color: #F1F5F9 !important; }
+    html.dark .bg-white { background-color: #1E293B !important; color: #F1F5F9 !important; }
+    html.dark .bg-gray-50, html.dark .bg-gray-50\/60, html.dark .bg-gray-50\/70 { background-color: #0F172A !important; }
+    html.dark .bg-gray-100 { background-color: #334155 !important; color: #F1F5F9 !important; }
+    html.dark .border-gray-100, html.dark .border-gray-200, html.dark .border-gray-200\/80, html.dark .border-gray-300 { border-color: #334155 !important; }
+    html.dark .text-gray-500, html.dark .text-gray-600, html.dark .text-gray-700 { color: #CBD5E1 !important; }
+    html.dark .text-\[\#1F2937\] { color: #F8FAFC !important; }
+    html.dark input, html.dark select, html.dark textarea { background-color: #0F172A !important; color: #F8FAFC !important; border-color: #475569 !important; }
+    html.dark .neon-today { background-color: #EAFF00 !important; color: #111827 !important; }
+    @media (max-width: 1023px) {
+      #desktop-sidebar { display: none !important; }
+      #mobile-header, #mobile-nav { display: flex !important; }
+    }
+    @media (min-width: 1024px) {
+      #desktop-sidebar { display: flex !important; }
+      #mobile-header, #mobile-nav { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F5F5F7] text-[#1F2937]">
+
+  <!-- ==================== TOASTS & MODAL ==================== -->
+  <div id="toast-container" class="no-print fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-[90vw] sm:max-w-sm pointer-events-none safe-top safe-right"></div>
+
+  <div id="modal-overlay" class="no-print hidden fixed inset-0 z-[9990] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4">
+    <div id="modal-box" class="bg-white rounded-t-3xl md:rounded-3xl shadow-2xl w-full md:max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 fade-in border border-gray-100 safe-bottom">
+      <div class="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-3 md:hidden"></div>
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <h3 id="modal-title" class="text-lg font-extrabold text-[#1F2937]"></h3>
+        <button type="button" id="modal-close-btn" class="p-1.5 rounded-xl hover:bg-gray-100 text-gray-500 font-bold" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="modal-body" class="text-sm text-gray-700 space-y-4"></div>
+      <div id="modal-footer" class="mt-6 flex flex-wrap items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ==================== LOGIN VIEW ==================== -->
+  <div id="login-view" class="min-h-[100dvh] flex flex-col items-center justify-center p-4 sm:p-6 safe-top safe-bottom">
+    <div class="w-full max-w-md">
+      <div class="flex flex-col items-center mb-6">
+        <div id="login-logo-trigger" class="w-24 h-24 bg-white border-4 border-[#E30613] squircle shadow-lg shadow-gray-300/60 flex flex-col items-center justify-center text-[#E30613] relative mb-3 select-none cursor-pointer active:scale-95 transition-transform">
+          <div class="flex items-start leading-none">
+            <span class="suma-logo-text text-[27px] font-black tracking-tight">suma</span>
+            <span class="text-[9px] font-bold ml-0.5 mt-1">®</span>
+          </div>
+          <div class="mt-1 flex items-center gap-1 bg-[#E30613] text-white px-2 py-0.5 rounded-full">
+            <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+            </svg>
+            <span class="text-[7px] font-black tracking-wider uppercase">STAFF</span>
+          </div>
+        </div>
+        <h1 class="text-2xl font-black text-[#1F2937] tracking-tight">Control de Personal</h1>
+        <p class="text-sm text-gray-500 mt-0.5">Fichajes, tareas, horarios, horas y vacaciones</p>
+      </div>
+
+      <div class="bg-white rounded-3xl shadow-xl shadow-gray-200/70 border border-gray-200/80 p-5 sm:p-6">
+        <div id="role-switcher-tabs" class="hidden grid-cols-2 gap-1.5 p-1 bg-gray-100 rounded-2xl mb-5 grid">
+          <button type="button" id="tab-role-emp" class="py-2.5 rounded-xl text-sm font-bold transition bg-white text-[#E30613] shadow-xs">Empleado</button>
+          <button type="button" id="tab-role-mgr" class="py-2.5 rounded-xl text-sm font-bold transition text-gray-600 hover:text-gray-900">Encargado</button>
+        </div>
+
+        <form id="form-login-employee" class="space-y-4">
+          <div>
+            <label for="login-emp-store" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Tienda</label>
+            <select id="login-emp-store" required class="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#E30613]"></select>
+          </div>
+          <div>
+            <label for="login-emp-user" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Empleado</label>
+            <select id="login-emp-user" required class="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#E30613]"></select>
+          </div>
+          <div>
+            <label for="login-emp-pin" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">PIN privado</label>
+            <input id="login-emp-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••" required class="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-mono font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-[#E30613]" />
+          </div>
+          <label class="flex items-center gap-2.5 text-xs font-medium text-gray-600 cursor-pointer select-none">
+            <input id="remember-employee" type="checkbox" checked class="w-4 h-4 rounded accent-[#E30613]" />
+            <span>Recordar mi sesión en este dispositivo</span>
+          </label>
+          <p id="login-emp-error" class="hidden text-xs font-semibold text-[#B8000B] bg-red-50 border border-red-200 rounded-xl px-3 py-2"></p>
+          <button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] hover:bg-[#B8000B] text-white font-extrabold text-sm shadow-md shadow-red-600/20 transition">Entrar como Empleado</button>
+        </form>
+
+        <form id="form-login-manager" class="hidden space-y-4">
+          <div class="p-3 rounded-2xl bg-red-50 border border-red-100 text-xs text-red-900 leading-relaxed">
+            <strong>Acceso exclusivo por tienda.</strong> Selecciona tu sucursal e introduce su PIN de encargado.
+          </div>
+          <div>
+            <label for="login-mgr-store" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Tu tienda</label>
+            <select id="login-mgr-store" required class="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#E30613]"></select>
+          </div>
+          <div>
+            <label for="login-mgr-pin" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">PIN de Encargado</label>
+            <input id="login-mgr-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••" required class="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-mono font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-[#E30613]" />
+          </div>
+          <label class="flex items-center gap-2.5 text-xs font-medium text-gray-600 cursor-pointer select-none">
+            <input id="remember-manager" type="checkbox" checked class="w-4 h-4 rounded accent-[#E30613]" />
+            <span>Recordar mi sesión en este dispositivo</span>
+          </label>
+          <p id="login-mgr-error" class="hidden text-xs font-semibold text-[#B8000B] bg-red-50 border border-red-200 rounded-xl px-3 py-2"></p>
+          <button type="submit" class="w-full py-3 rounded-xl bg-[#1F2937] hover:bg-black text-white font-extrabold text-sm shadow-md transition">Entrar como Encargado</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP VIEW ==================== -->
+  <div id="main-view" class="hidden app-shell-h flex flex-col lg:flex-row">
+    <aside id="desktop-sidebar" class="no-print hidden lg:flex lg:flex-col lg:w-60 xl:w-64 bg-white border-r border-gray-200/80 shrink-0 sticky top-0 h-[100dvh] safe-left">
+      <div class="p-4 lg:p-5 border-b border-gray-100 flex items-center gap-3">
+        <div id="superadmin-logo-desktop" class="w-11 h-11 bg-white border-2 border-[#E30613] squircle flex flex-col items-center justify-center text-[#E30613] shrink-0 shadow-sm cursor-pointer select-none active:scale-95 transition-transform" title="SUMA Personal">
+          <span class="suma-logo-text text-[12px] font-black leading-none">suma<sup class="text-[5px]">®</sup></span>
+          <span class="text-[4.5px] font-black tracking-wider uppercase bg-[#E30613] text-white px-1 rounded-full mt-0.5">STAFF</span>
+        </div>
+        <div class="min-w-0">
+          <div class="text-sm font-black text-[#1F2937] truncate">SUMA Personal</div>
+          <div id="sidebar-store-label" class="text-[11px] font-semibold text-[#E30613] truncate"></div>
+        </div>
+      </div>
+
+      <nav id="desktop-nav" class="flex-1 p-3 space-y-1 overflow-y-auto smooth-scroll"></nav>
+
+      <div class="p-4 border-t border-gray-100 bg-gray-50/70">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div id="sync-status-desktop" class="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>Sincronizado</span>
+          </div>
+          <button type="button" id="btn-theme-desktop" class="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-xs font-bold hover:bg-gray-100" title="Cambiar tema">🌙</button>
+        </div>
+        <div class="flex items-center gap-3 mb-3">
+          <div id="sidebar-avatar" class="w-9 h-9 rounded-full bg-[#E30613] text-white font-black text-sm flex items-center justify-center shrink-0"></div>
+          <div class="min-w-0">
+            <div id="sidebar-user-name" class="text-sm font-bold text-[#1F2937] truncate"></div>
+            <div id="sidebar-role-badge" class="text-[11px] text-gray-500 font-medium truncate"></div>
+          </div>
+        </div>
+        <button type="button" id="btn-logout-desktop" class="w-full py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-100 text-xs font-bold text-gray-700 transition">Cerrar sesión</button>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0 pb-24 lg:pb-6">
+      <header id="mobile-header" class="no-print lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-gray-200/80 px-4 py-2.5 flex items-center justify-between gap-3 safe-top safe-right">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="superadmin-logo-mobile" class="w-9 h-9 bg-white border-2 border-[#E30613] squircle flex flex-col items-center justify-center text-[#E30613] shrink-0 cursor-pointer select-none active:scale-95 transition-transform" title="SUMA Personal">
+            <span class="suma-logo-text text-[10px] font-black leading-none">suma</span>
+            <span class="text-[3.5px] font-black bg-[#E30613] text-white px-1 rounded-full mt-0.5">STAFF</span>
+          </div>
+          <div class="min-w-0">
+            <h2 id="header-page-title" class="text-base sm:text-lg font-black text-[#1F2937] truncate leading-tight"></h2>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="header-store-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-[#E30613] border border-red-200 truncate"></span>
+              <span id="sync-status-mobile" class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span>Sync</span>
+              </span>
+              <span id="header-date-label" class="hidden sm:inline text-[11px] text-gray-500 font-medium"></span>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btn-theme-mobile" class="px-2.5 py-2 rounded-xl border border-gray-300 bg-white text-xs font-bold hover:bg-gray-100 min-h-[40px]" title="Cambiar tema">🌙</button>
+          <button type="button" id="btn-logout-mobile" class="px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 shrink-0 min-h-[40px]">Salir</button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-3.5 sm:p-5 lg:p-6 max-w-[1440px] w-full mx-auto space-y-5">
+        <section id="tab-content" class="fade-in"></section>
+      </main>
+    </div>
+
+    <nav id="mobile-nav" class="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-gray-200 px-2 pt-1.5 safe-bottom flex items-center justify-around shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"></nav>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const SUPABASE_URL = 'https://jgzimbskxrpofdtvwtur.supabase.co';
+      const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpnemltYnNreHJwb2ZkdHZ3dHVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NjkyNTEsImV4cCI6MjExMzQ0NTI1MX0.Zdx601HSigDYho3L7bRCXx4FweSjr1Re6lEd1cNlG3A';
+      const SUPABASE_TABLE = 'suma_app_state';
+      const SUPABASE_ROW_ID = 'main';
+      const supabaseClient = (window.supabase && typeof window.supabase.createClient === 'function')
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+        : null;
+      let isApplyingRemote = false;
+
+      const STORAGE_DATA_KEY = 'suma_control_personal_data_clean_v1';
+      const STORAGE_SESSION_KEY = 'suma_control_personal_session_clean_v1';
+      const STORAGE_GEMINI_KEY = 'suma_gemini_api_key_v1';
+      const STORAGE_THEME_KEY = 'suma_theme_dark_v1';
+      const DEFAULT_GEOFENCE_RADIUS_METERS = 300;
+
+      const STORES = [
+        { id: 'garcilaso', name: 'Suma Calle Garcilaso', short: 'Garcilaso' },
+        { id: 'cava', name: 'Suma Calle Cava', short: 'Cava' },
+        { id: 'sanbenito', name: 'Suma Calle San Benito', short: 'San Benito' }
+      ];
+
+      const COLOR_PALETTE = [
+        { id: 'magenta', hex: '#D946EF' },
+        { id: 'red', hex: '#EF4444' },
+        { id: 'lime', hex: '#84CC16' },
+        { id: 'sky', hex: '#0EA5E9' },
+        { id: 'orange', hex: '#F97316' },
+        { id: 'purple', hex: '#8B5CF6' },
+        { id: 'teal', hex: '#14B8A6' },
+        { id: 'amber', hex: '#F59E0B' }
+      ];
+
+      const DAYS_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+      const MONTHS_FULL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+      const uid = () => 'id_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      const escapeHtml = (str) => String(str ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const parseIso = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+      const diffDaysInclusive = (s, e) => Math.round(Math.abs(parseIso(e) - parseIso(s)) / 86400000) + 1;
+      const getStore = (id) => STORES.find(s => s.id === id) || STORES[0];
+      const getColorHex = (colorId) => COLOR_PALETTE.find(c => c.id === colorId)?.hex || '#0EA5E9';
+      const todayDate = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+      const tomorrowDate = () => { const t = todayDate(); t.setDate(t.getDate() + 1); return t; };
+      const nowTimeStr = () => { const n = new Date(); return `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`; };
+      const normalizeName = (str) => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+
+      function formatRequestedAt(ts) {
+        if (!ts) return '—';
+        const d = new Date(ts);
+        if (isNaN(d.getTime())) return '—';
+        return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+
+      function setSyncStatus(state) {
+        const cfg = {
+          synced: { dot: 'bg-emerald-500', text: 'text-emerald-700', labelD: 'Sincronizado', labelM: 'Sync' },
+          saving: { dot: 'bg-amber-500 animate-pulse', text: 'text-amber-600', labelD: 'Guardando...', labelM: '...' },
+          offline: { dot: 'bg-red-500', text: 'text-red-600', labelD: 'Sin conexión', labelM: 'Offline' }
+        }[state] || { dot: 'bg-emerald-500', text: 'text-emerald-700', labelD: 'Sincronizado', labelM: 'Sync' };
+        const dEl = document.getElementById('sync-status-desktop');
+        if (dEl) dEl.innerHTML = `<span class="w-2 h-2 rounded-full ${cfg.dot}"></span><span class="${cfg.text}">${cfg.labelD}</span>`;
+        const mEl = document.getElementById('sync-status-mobile');
+        if (mEl) mEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${cfg.dot}"></span><span class="${cfg.text}">${cfg.labelM}</span>`;
+      }
+
+      function applyTheme(isDark) {
+        document.documentElement.classList.toggle('dark', !!isDark);
+        const icon = isDark ? '☀️' : '🌙';
+        const bd = document.getElementById('btn-theme-desktop');
+        const bm = document.getElementById('btn-theme-mobile');
+        if (bd) bd.textContent = icon;
+        if (bm) bm.textContent = icon;
+        try { localStorage.setItem(STORAGE_THEME_KEY, isDark ? '1' : '0'); } catch (e) {}
+      }
+
+      function toggleTheme() {
+        applyTheme(!document.documentElement.classList.contains('dark'));
+      }
+
+      function formatShiftCellHtml(shiftRaw) {
+        const clean = String(shiftRaw || '-').trim();
+        if (!clean || clean === '-' || clean.toUpperCase() === 'LIBRE') return escapeHtml(clean || '-');
+        const parts = clean.split('/').map(p => p.trim()).filter(Boolean);
+        if (parts.length <= 1) return escapeHtml(clean);
+        return parts.map((p, i) => `<div class="${i > 0 ? 'mt-0.5 pt-0.5 border-t border-black/10' : ''} leading-tight">${escapeHtml(p)}</div>`).join('');
+      }
+
+      function compressImageFile(file, maxWidth = 1200, quality = 0.75) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = reject;
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = reject;
+            img.onload = () => {
+              const scale = Math.min(1, maxWidth / img.width);
+              const w = Math.round(img.width * scale);
+              const h = Math.round(img.height * scale);
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function distanceMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = (deg) => deg * Math.PI / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      }
+
+      function getMonday(date) {
+        const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        const offset = (d.getDay() + 6) % 7;
+        d.setDate(d.getDate() - offset);
+        return d;
+      }
+
+      function buildEmptyWeeksForStore(storeId, count = 4) {
+        const baseMonday = getMonday(todayDate());
+        const dayShort = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+        const weeks = [];
+        for (let w = 0; w < count; w++) {
+          const start = new Date(baseMonday);
+          start.setDate(baseMonday.getDate() + w * 7);
+          const dates = [];
+          const dayLabels = [];
+          for (let i = 0; i < 7; i++) {
+            const cur = new Date(start);
+            cur.setDate(start.getDate() + i);
+            dates.push(toIso(cur));
+            dayLabels.push(`${dayShort[i]} ${cur.getDate()}`);
+          }
+          const end = new Date(start);
+          end.setDate(start.getDate() + 6);
+          weeks.push({
+            id: `${storeId}_w${w + 1}`,
+            label: `${dayShort[0]} ${start.getDate()} - ${dayShort[6]} ${end.getDate()} ${MONTHS_FULL[end.getMonth()].slice(0, 3)}`,
+            dates, dayLabels, imageUrl: '', rows: {}
+          });
+        }
+        return weeks;
+      }
+
+      function createCleanData() {
+        return {
+          managerPins: { garcilaso: '1234', cava: '1234', sanbenito: '1234' },
+          companyInfo: {
+            garcilaso: { name: 'Suma Calle Garcilaso', cif: '', address: '', phone: '', lat: null, lng: null, radiusMeters: DEFAULT_GEOFENCE_RADIUS_METERS },
+            cava: { name: 'Suma Calle Cava', cif: '', address: '', phone: '', lat: null, lng: null, radiusMeters: DEFAULT_GEOFENCE_RADIUS_METERS },
+            sanbenito: { name: 'Suma Calle San Benito', cif: '', address: '', phone: '', lat: null, lng: null, radiusMeters: DEFAULT_GEOFENCE_RADIUS_METERS }
+          },
+          employees: [
+            { id: 'mgr_garcilaso', storeId: 'garcilaso', name: 'ENCARGADO', pin: '1234', colorId: 'amber', vacationDaysTotal: 30, isManager: true },
+            { id: 'mgr_cava', storeId: 'cava', name: 'ENCARGADO', pin: '1234', colorId: 'amber', vacationDaysTotal: 30, isManager: true },
+            { id: 'mgr_sanbenito', storeId: 'sanbenito', name: 'ENCARGADO', pin: '1234', colorId: 'amber', vacationDaysTotal: 30, isManager: true }
+          ],
+          hours: [],
+          vacations: [],
+          tasks: [],
+          clockLogs: [],
+          shiftSwaps: [],
+          schedules: {
+            garcilaso: buildEmptyWeeksForStore('garcilaso', 4),
+            cava: buildEmptyWeeksForStore('cava', 4),
+            sanbenito: buildEmptyWeeksForStore('sanbenito', 4)
+          }
+        };
+      }
+
+      function normalizeDataShape(parsed) {
+        const base = createCleanData();
+        return {
+          managerPins: { ...base.managerPins, ...(parsed?.managerPins || {}) },
+          companyInfo: {
+            garcilaso: { ...base.companyInfo.garcilaso, ...(parsed?.companyInfo?.garcilaso || {}) },
+            cava: { ...base.companyInfo.cava, ...(parsed?.companyInfo?.cava || {}) },
+            sanbenito: { ...base.companyInfo.sanbenito, ...(parsed?.companyInfo?.sanbenito || {}) }
+          },
+          employees: Array.isArray(parsed?.employees) && parsed.employees.length ? parsed.employees : base.employees,
+          hours: Array.isArray(parsed?.hours) ? parsed.hours : [],
+          vacations: Array.isArray(parsed?.vacations) ? parsed.vacations : [],
+          tasks: Array.isArray(parsed?.tasks) ? parsed.tasks : [],
+          clockLogs: Array.isArray(parsed?.clockLogs) ? parsed.clockLogs : [],
+          shiftSwaps: Array.isArray(parsed?.shiftSwaps) ? parsed.shiftSwaps : [],
+          schedules: {
+            garcilaso: Array.isArray(parsed?.schedules?.garcilaso) ? parsed.schedules.garcilaso : base.schedules.garcilaso,
+            cava: Array.isArray(parsed?.schedules?.cava) ? parsed.schedules.cava : base.schedules.cava,
+            sanbenito: Array.isArray(parsed?.schedules?.sanbenito) ? parsed.schedules.sanbenito : base.schedules.sanbenito
+          }
+        };
+      }
+
+      function safeLoadData() {
+        try {
+          const raw = localStorage.getItem(STORAGE_DATA_KEY);
+          if (raw) return normalizeDataShape(JSON.parse(raw));
+        } catch (e) {}
+        return createCleanData();
+      }
+
+      function safeSaveData() {
+        try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
+        if (supabaseClient && !isApplyingRemote) pushDataToSupabase();
+      }
+
+      async function pushDataToSupabase() {
+        if (!supabaseClient) return;
+        setSyncStatus('saving');
+        try {
+          const { error } = await supabaseClient.from(SUPABASE_TABLE).upsert({ id: SUPABASE_ROW_ID, data, updated_at: new Date().toISOString() });
+          setSyncStatus(error ? 'offline' : 'synced');
+        } catch (e) {
+          setSyncStatus('offline');
+        }
+      }
+
+      async function pullDataFromSupabase() {
+        if (!supabaseClient) return;
+        try {
+          const { data: row, error } = await supabaseClient.from(SUPABASE_TABLE).select('data').eq('id', SUPABASE_ROW_ID).maybeSingle();
+          if (error) { setSyncStatus('offline'); return; }
+          if (row && row.data && Array.isArray(row.data.employees)) {
+            isApplyingRemote = true;
+            const prevTaskIds = new Set((data.tasks || []).map(t => t.id));
+            data = normalizeDataShape(row.data);
+            try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
+            populateLoginSelects();
+            if (session) {
+              const newTasks = (data.tasks || []).filter(t => !prevTaskIds.has(t.id) && t.storeId === session.storeId && !t.done && (session.role === 'manager' || t.assignedTo === 'all' || t.assignedTo === session.employeeId));
+              if (newTasks.length) notifyUser('Nueva tarea asignada', newTasks[0].title);
+              renderAll();
+            }
+            isApplyingRemote = false;
+            setSyncStatus('synced');
+          } else {
+            await pushDataToSupabase();
+          }
+        } catch (e) {
+          setSyncStatus('offline');
+        }
+      }
+
+      function subscribeSupabaseRealtime() {
+        if (!supabaseClient) return;
+        try {
+          if (window.self !== window.top && /usercontent\.goog|canvas/i.test(window.location.hostname || '')) return;
+          supabaseClient
+            .channel('suma_realtime_channel')
+            .on('postgres_changes', { event: '*', schema: 'public', table: SUPABASE_TABLE, filter: `id=eq.${SUPABASE_ROW_ID}` }, (payload) => {
+              const remoteData = payload?.new?.data;
+              if (remoteData && Array.isArray(remoteData.employees)) {
+                isApplyingRemote = true;
+                const prevTaskIds = new Set((data.tasks || []).map(t => t.id));
+                data = normalizeDataShape(remoteData);
+                try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
+                populateLoginSelects();
+                if (session) {
+                  const newTasks = (data.tasks || []).filter(t => !prevTaskIds.has(t.id) && t.storeId === session.storeId && !t.done && (session.role === 'manager' || t.assignedTo === 'all' || t.assignedTo === session.employeeId));
+                  if (newTasks.length) notifyUser('Nueva tarea asignada', newTasks[0].title);
+                  renderAll();
+                }
+                isApplyingRemote = false;
+                setSyncStatus('synced');
+              }
+            })
+            .subscribe();
+        } catch (e) {}
+      }
+
+      function safeLoadSession() { try { const raw = localStorage.getItem(STORAGE_SESSION_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
+      function safeSaveSession(sess, remember) { try { remember ? localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(sess)) : localStorage.removeItem(STORAGE_SESSION_KEY); } catch (e) {} }
+      function safeClearSession() { try { localStorage.removeItem(STORAGE_SESSION_KEY); } catch (e) {} }
+
+      let data = safeLoadData();
+      let session = null;
+      let activeTab = 'clock';
+      let selectedWeekId = null;
+      let scheduleZoom = 1;
+      let vacCalMonth = todayDate().getMonth();
+      let vacCalYear = todayDate().getFullYear();
+      let taskFilter = 'all';
+      let taskDateFilter = 'today';
+      let hoursEmpFilter = 'all';
+      let clockFromDate = toIso(getMonday(todayDate()));
+      let clockToDate = toIso(todayDate());
+      let clockEmpFilter = 'all';
+      let mgrPinExpanded = false;
+      let superAdminUnlocked = false;
+      let lastNotifiedShiftKey = '';
+
+      const currentStoreId = () => session ? session.storeId : 'garcilaso';
+      const isManager = () => session?.role === 'manager';
+      const getCompanyInfo = (storeId = currentStoreId()) => {
+        const s = getStore(storeId);
+        const raw = data.companyInfo?.[storeId] || {};
+        const parsedRadius = Number(raw.radiusMeters);
+        return {
+          name: s.name,
+          cif: '',
+          address: '',
+          phone: '',
+          lat: null,
+          lng: null,
+          radiusMeters: Number.isFinite(parsedRadius) && parsedRadius >= 10 ? parsedRadius : DEFAULT_GEOFENCE_RADIUS_METERS,
+          ...raw
+        };
+      };
+      const getStoreEmployees = (includeManager = true) => data.employees.filter(e => e.storeId === currentStoreId() && (includeManager || !e.isManager));
+      const getEmp = (id) => data.employees.find(e => e.id === id && e.storeId === currentStoreId());
+      const getManagerEmp = () => data.employees.find(e => e.storeId === currentStoreId() && e.isManager);
+      const getStoreHours = () => data.hours.filter(h => h.storeId === currentStoreId());
+      const getStoreVacations = () => data.vacations.filter(v => v.storeId === currentStoreId());
+      const getStoreTasks = () => data.tasks.filter(t => t.storeId === currentStoreId());
+      const getStoreClockLogs = () => (data.clockLogs || []).filter(c => c.storeId === currentStoreId());
+      const getStoreWeeks = () => (data.schedules[currentStoreId()] = data.schedules[currentStoreId()] || []);
+      const getStoreSwaps = () => (data.shiftSwaps || []).filter(s => s.storeId === currentStoreId());
+
+      function getVacStats(empId) {
+        const emp = getEmp(empId);
+        const total = Number(emp?.vacationDaysTotal ?? 30);
+        const vacs = getStoreVacations().filter(v => v.employeeId === empId && v.status !== 'rejected');
+        const used = vacs.reduce((sum, v) => sum + diffDaysInclusive(v.startDate, v.endDate), 0);
+        return { total, used, left: Math.max(0, total - used), pct: total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0 };
+      }
+
+      function setShiftForDate(empId, isoDate, value) {
+        const weeks = getStoreWeeks();
+        for (const w of weeks) {
+          const idx = w.dates.indexOf(isoDate);
+          if (idx !== -1) {
+            if (!w.rows[empId]) w.rows[empId] = { shifts: Array(7).fill('-'), hours: '-' };
+            w.rows[empId].shifts[idx] = value;
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function getAutoWeekId() {
+        const weeks = getStoreWeeks();
+        if (!weeks.length) return null;
+        const todayIso = toIso(todayDate());
+        return (weeks.find(w => w.dates.includes(todayIso)) || weeks[0]).id;
+      }
+
+      function findShiftForDate(empId, isoDate) {
+        for (const w of getStoreWeeks()) {
+          const idx = w.dates.indexOf(isoDate);
+          if (idx !== -1 && w.rows?.[empId]) return { week: w, dayIdx: idx, shift: w.rows[empId].shifts[idx] || '-' };
+        }
+        return null;
+      }
+
+      function formatSplitShiftHtml(shiftRaw) {
+        const clean = String(shiftRaw || '-').trim();
+        if (!clean || clean === '-') return 'Sin turno asignado';
+        if (clean.toUpperCase() === 'LIBRE') return 'LIBRE 🎉';
+        const parts = clean.split('/').map(p => p.trim()).filter(Boolean);
+        if (parts.length <= 1) return escapeHtml(clean);
+        return parts.map((p, idx) => `<span class="block ${idx > 0 ? 'mt-2 pt-2 border-t border-black/15' : ''}">${escapeHtml(p)}</span>`).join('');
+      }
+
+      function showToast(msg, type = 'success') {
+        const c = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const styles = { success: 'bg-[#16A34A] text-white', error: 'bg-[#B8000B] text-white', warning: 'bg-[#D97706] text-white', info: 'bg-[#1F2937] text-white' };
+        el.className = `${styles[type] || styles.info} px-4 py-3 rounded-2xl shadow-lg text-sm font-bold fade-in pointer-events-auto`;
+        el.textContent = msg;
+        c.appendChild(el);
+        setTimeout(() => el.remove(), 3600);
+      }
+
+      function notifyUser(title, body) {
+        showToast(`${title}: ${body}`, 'info');
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try { new Notification(title, { body }); } catch (e) {}
+        }
+      }
+
+      function openModal({ title, bodyHtml, buttons = [] }) {
+        document.getElementById('modal-title').textContent = title;
+        document.getElementById('modal-body').innerHTML = bodyHtml;
+        const footer = document.getElementById('modal-footer');
+        footer.innerHTML = '';
+        buttons.forEach(btn => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = btn.className || 'px-4 py-2 rounded-xl text-sm font-bold bg-gray-100 hover:bg-gray-200 text-gray-800';
+          b.textContent = btn.text;
+          b.addEventListener('click', () => { if (btn.onClick) btn.onClick(); if (btn.close !== false) closeModal(); });
+          footer.appendChild(b);
+        });
+        document.getElementById('modal-overlay').classList.remove('hidden');
+      }
+
+      function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
+      document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+      document.getElementById('modal-overlay').addEventListener('click', (e) => { if (e.target.id === 'modal-overlay') closeModal(); });
+
+      // ---------- GEOLOCALIZACIÓN ----------
+      function getCurrentPositionPromise() {
+        return new Promise((resolve) => {
+          if (!navigator.geolocation) return resolve(null);
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy || 0) }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+          );
+        });
+      }
+
+      async function verifyGeofenceOrBlock() {
+        const company = getCompanyInfo();
+        const radius = Number(company.radiusMeters) || DEFAULT_GEOFENCE_RADIUS_METERS;
+        const hasStoreCoords = typeof company.lat === 'number' && typeof company.lng === 'number' && !isNaN(company.lat) && !isNaN(company.lng);
+        const pos = await getCurrentPositionPromise();
+        if (!hasStoreCoords) {
+          return { ok: true, pos, distMeters: null, radiusMeters: radius };
+        }
+        if (!pos) {
+          showToast(`Activa el GPS para fichar dentro de los ${radius} m de la tienda.`, 'error');
+          return { ok: false, pos: null, distMeters: null, radiusMeters: radius };
+        }
+        const dist = distanceMeters(pos.lat, pos.lng, company.lat, company.lng);
+        if (dist > radius) {
+          showToast(`Estás a ${dist} m de la tienda. Solo se permite fichar a menos de ${radius} m.`, 'error');
+          return { ok: false, pos, distMeters: dist, radiusMeters: radius };
+        }
+        return { ok: true, pos, distMeters: dist, radiusMeters: radius };
+      }
+
+      // ---------- IA PARA HORARIOS ----------
+      function openAiScheduleModal(container) {
+        const emps = getStoreEmployees(true);
+        const empNames = emps.map(e => e.name).join(', ');
+        const weeks = getStoreWeeks();
+        const activeWeek = weeks.find(w => w.id === selectedWeekId) || weeks[0];
+        const savedKey = (() => { try { return localStorage.getItem(STORAGE_GEMINI_KEY) || ''; } catch (e) { return ''; } })();
+        const aiPrompt = `Eres un sistema OCR de alta precisión especializado en tablas de cuadrantes de horarios de supermercados. Lee TODAS las semanas que aparezcan en la imagen y ancla cada nombre de empleado a su propia fila horizontal (nunca desplaces filas). Nombres del equipo: ${empNames}. Devuelve ÚNICAMENTE JSON válido con formato: {"weeks":[{"label":"L 21 - D 27 Dic","rows":[{"name":"NOMBRE","shifts":["L","M","X","J","V","S","D"],"hours":"40"}]}]}. Usa "LIBRE" si está libre y "-" si no hay turno.`;
+
+        openModal({
+          title: '✨ Interpretar foto de horario con IA',
+          bodyHtml: `
+            <div class="space-y-4">
+              <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 leading-relaxed">
+                Lee <strong>todas las semanas</strong> visibles en la foto y asigna cada fila a su empleado.
+              </div>
+              <div class="space-y-2">
+                <label class="block text-[11px] font-bold uppercase text-gray-500">Gemini API Key</label>
+                <div class="flex gap-2">
+                  <input id="ai-gemini-key" type="password" value="${escapeHtml(savedKey)}" placeholder="AIza..." class="flex-1 rounded-xl border border-gray-300 px-3 py-2 text-xs font-mono" />
+                  <button type="button" id="btn-ai-run-vision" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shrink-0">Leer foto ahora</button>
+                </div>
+                <p id="ai-status-msg" class="hidden text-xs font-bold"></p>
+              </div>
+              <div class="border-t border-gray-200 pt-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <strong class="text-xs text-gray-800">Pegar JSON manual</strong>
+                  <button type="button" id="btn-copy-ai-prompt" class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-[11px] font-bold text-gray-700">Copiar prompt</button>
+                </div>
+                <textarea id="ai-json-input" rows="4" placeholder='{"weeks":[...]}' class="w-full rounded-xl border border-gray-300 p-2.5 text-xs font-mono"></textarea>
+              </div>
+            </div>`,
+          buttons: [
+            { text: 'Cancelar' },
+            {
+              text: 'Aplicar al cuadrante',
+              className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] hover:bg-[#B8000B] text-white',
+              close: false,
+              onClick: () => {
+                const raw = document.getElementById('ai-json-input').value.trim();
+                if (!raw) { showToast('Pega el JSON o usa «Leer foto ahora»', 'warning'); return; }
+                applyAiScheduleJson(raw, activeWeek, container);
+              }
+            }
+          ]
+        });
+
+        document.getElementById('btn-copy-ai-prompt')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(aiPrompt).then(() => showToast('Prompt copiado', 'info')).catch(() => {});
+        });
+
+        document.getElementById('btn-ai-run-vision')?.addEventListener('click', async () => {
+          const statusEl = document.getElementById('ai-status-msg');
+          const key = document.getElementById('ai-gemini-key').value.trim();
+          if (!activeWeek?.imageUrl) {
+            statusEl.className = 'text-xs font-bold text-[#B8000B]';
+            statusEl.textContent = 'Primero sube una foto del cuadrante.';
+            return;
+          }
+          if (!key) {
+            statusEl.className = 'text-xs font-bold text-[#B8000B]';
+            statusEl.textContent = 'Introduce tu Gemini API Key.';
+            return;
+          }
+          try { localStorage.setItem(STORAGE_GEMINI_KEY, key); } catch (e) {}
+          statusEl.className = 'text-xs font-bold text-indigo-700';
+          statusEl.textContent = 'Analizando imagen con IA...';
+
+          try {
+            const matches = String(activeWeek.imageUrl).match(/^data:([^;]+);base64,(.+)$/);
+            if (!matches) throw new Error('Formato de imagen no válido.');
+            const callGeminiModel = async (modelName) => {
+              const cleanName = modelName.replace(/^models\//, '');
+              return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanName)}:generateContent?key=${encodeURIComponent(key)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+                  contents: [{ parts: [{ text: aiPrompt }, { inline_data: { mime_type: matches[1], data: matches[2] } }] }]
+                })
+              });
+            };
+            let resp = await callGeminiModel('gemini-3-flash-preview');
+            if (resp.status === 404) {
+              const listResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+              if (listResp.ok) {
+                const listData = await listResp.json();
+                const candidates = (listData.models || []).filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && /gemini/i.test(m.name || ''));
+                const preferred = candidates.find(m => /flash/i.test(m.name)) || candidates[0];
+                if (preferred?.name) resp = await callGeminiModel(preferred.name);
+              }
+            }
+            if (!resp.ok) throw new Error(`Error API (${resp.status})`);
+            const json = await resp.json();
+            const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            document.getElementById('ai-json-input').value = text;
+            applyAiScheduleJson(text, activeWeek, container);
+          } catch (err) {
+            statusEl.className = 'text-xs font-bold text-[#B8000B]';
+            statusEl.textContent = err.message || 'No se pudo interpretar la foto.';
+          }
+        });
+      }
+
+      function applyAiScheduleJson(rawText, fallbackWeek, container) {
+        try {
+          const clean = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
+          const parsed = JSON.parse(clean);
+          const weeksList = Array.isArray(parsed?.weeks) ? parsed.weeks : [{ rows: Array.isArray(parsed?.rows) ? parsed.rows : [] }];
+          const storeWeeks = getStoreWeeks();
+          const emps = getStoreEmployees(true);
+          let updatedRows = 0;
+
+          weeksList.forEach((wData, wIdx) => {
+            const targetWeek = storeWeeks[wIdx] || fallbackWeek;
+            if (!targetWeek || !Array.isArray(wData.rows)) return;
+            const usedEmpIds = new Set();
+            wData.rows.forEach(item => {
+              const norm = normalizeName(item.name || item.empleado || '');
+              if (!norm) return;
+              const emp = emps.find(e => !usedEmpIds.has(e.id) && normalizeName(e.name) === norm)
+                || emps.find(e => !usedEmpIds.has(e.id) && (normalizeName(e.name).includes(norm) || norm.includes(normalizeName(e.name))));
+              if (!emp) return;
+              usedEmpIds.add(emp.id);
+              const shifts = Array.isArray(item.shifts) ? item.shifts.slice(0, 7).map(s => String(s || '-').trim() || '-') : Array(7).fill('-');
+              while (shifts.length < 7) shifts.push('-');
+              targetWeek.rows[emp.id] = { shifts, hours: String(item.hours || item.horas || '-').trim() || '-' };
+              updatedRows++;
+            });
+          });
+
+          if (!updatedRows) { showToast('No coincidió ningún nombre con tu equipo', 'warning'); return; }
+          safeSaveData();
+          closeModal();
+          renderSchedules(container);
+          showToast(`Horario actualizado (${updatedRows} filas)`);
+        } catch (e) {
+          showToast('JSON no válido', 'error');
+        }
+      }
+
+      // ---------- LOGIN ----------
+      const tabRoleEmp = document.getElementById('tab-role-emp');
+      const tabRoleMgr = document.getElementById('tab-role-mgr');
+      const roleSwitcherTabs = document.getElementById('role-switcher-tabs');
+      const loginLogoTrigger = document.getElementById('login-logo-trigger');
+      const formEmp = document.getElementById('form-login-employee');
+      const formMgr = document.getElementById('form-login-manager');
+      const empStoreSel = document.getElementById('login-emp-store');
+      const empUserSel = document.getElementById('login-emp-user');
+      const mgrStoreSel = document.getElementById('login-mgr-store');
+
+      let logoClickCount = 0;
+      let logoClickTimer = null;
+      loginLogoTrigger?.addEventListener('click', () => {
+        logoClickCount++;
+        clearTimeout(logoClickTimer);
+        logoClickTimer = setTimeout(() => { logoClickCount = 0; }, 2000);
+        if (logoClickCount >= 5) {
+          logoClickCount = 0;
+          roleSwitcherTabs?.classList.remove('hidden');
+          tabRoleMgr.click();
+          showToast('Acceso de Encargado desbloqueado', 'info');
+        }
+      });
+
+      let superClickCount = 0;
+      let superClickTimer = null;
+      const handleSuperAdminTrigger = () => {
+        if (!session || !isManager()) return;
+        superClickCount++;
+        clearTimeout(superClickTimer);
+        superClickTimer = setTimeout(() => { superClickCount = 0; }, 2000);
+        if (superClickCount >= 5) {
+          superClickCount = 0;
+          superAdminUnlocked = !superAdminUnlocked;
+          if (superAdminUnlocked) {
+            activeTab = 'superadmin';
+            showToast('Modo Superadministrador desbloqueado', 'info');
+          } else if (activeTab === 'superadmin') {
+            activeTab = 'clock';
+            showToast('Modo Superadministrador ocultado', 'info');
+          }
+          renderAll();
+        }
+      };
+      document.getElementById('superadmin-logo-desktop')?.addEventListener('click', handleSuperAdminTrigger);
+      document.getElementById('superadmin-logo-mobile')?.addEventListener('click', handleSuperAdminTrigger);
+
+      function populateEmpUsers() {
+        const sId = empStoreSel.value || STORES[0].id;
+        const emps = (data.employees || []).filter(e => e.storeId === sId && !e.isManager);
+        empUserSel.innerHTML = emps.length
+          ? emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')
+          : '<option value="">Aún no hay empleados en esta tienda</option>';
+      }
+
+      function populateLoginSelects() {
+        const opts = STORES.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+        const prevEmp = empStoreSel.value;
+        const prevMgr = mgrStoreSel.value;
+        empStoreSel.innerHTML = opts;
+        mgrStoreSel.innerHTML = opts;
+        if (prevEmp && STORES.some(s => s.id === prevEmp)) empStoreSel.value = prevEmp;
+        if (prevMgr && STORES.some(s => s.id === prevMgr)) mgrStoreSel.value = prevMgr;
+        populateEmpUsers();
+      }
+
+      empStoreSel.addEventListener('change', populateEmpUsers);
+      tabRoleEmp.addEventListener('click', () => {
+        tabRoleEmp.className = 'py-2.5 rounded-xl text-sm font-bold transition bg-white text-[#E30613] shadow-xs';
+        tabRoleMgr.className = 'py-2.5 rounded-xl text-sm font-bold transition text-gray-600 hover:text-gray-900';
+        formEmp.classList.remove('hidden'); formMgr.classList.add('hidden');
+      });
+      tabRoleMgr.addEventListener('click', () => {
+        tabRoleMgr.className = 'py-2.5 rounded-xl text-sm font-bold transition bg-white text-[#1F2937] shadow-xs';
+        tabRoleEmp.className = 'py-2.5 rounded-xl text-sm font-bold transition text-gray-600 hover:text-gray-900';
+        formMgr.classList.remove('hidden'); formEmp.classList.add('hidden');
+      });
+
+      formEmp.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById('login-emp-error');
+        const storeId = empStoreSel.value;
+        const empId = empUserSel.value;
+        const pin = document.getElementById('login-emp-pin').value.trim();
+        const remember = document.getElementById('remember-employee').checked;
+        const emp = data.employees.find(x => x.id === empId && x.storeId === storeId && !x.isManager);
+        if (!emp || emp.pin !== pin) {
+          errEl.textContent = 'PIN incorrecto o sin empleado seleccionado.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.classList.add('hidden');
+        session = { role: 'employee', storeId, employeeId: emp.id, name: emp.name };
+        safeSaveSession(session, remember);
+        activeTab = 'clock';
+        selectedWeekId = getAutoWeekId();
+        document.getElementById('login-emp-pin').value = '';
+        enterApp();
+      });
+
+      formMgr.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById('login-mgr-error');
+        const storeId = mgrStoreSel.value;
+        const pin = document.getElementById('login-mgr-pin').value.trim();
+        const remember = document.getElementById('remember-manager').checked;
+        if (!data.managerPins[storeId] || data.managerPins[storeId] !== pin) {
+          errEl.textContent = 'PIN de encargado incorrecto para esta tienda.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.classList.add('hidden');
+        const mgrEmp = data.employees.find(x => x.storeId === storeId && x.isManager);
+        session = { role: 'manager', storeId, employeeId: mgrEmp?.id || 'mgr_' + storeId, name: mgrEmp?.name || 'ENCARGADO' };
+        safeSaveSession(session, remember);
+        activeTab = 'clock';
+        selectedWeekId = getAutoWeekId();
+        document.getElementById('login-mgr-pin').value = '';
+        enterApp();
+      });
+
+      document.getElementById('btn-logout-desktop')?.addEventListener('click', logout);
+      document.getElementById('btn-logout-mobile')?.addEventListener('click', logout);
+      document.getElementById('btn-theme-desktop')?.addEventListener('click', toggleTheme);
+      document.getElementById('btn-theme-mobile')?.addEventListener('click', toggleTheme);
+      try { if (localStorage.getItem(STORAGE_THEME_KEY) === '1') applyTheme(true); } catch (e) {}
+
+      // ---------- FICHAJE ----------
+      function computeWorkedHoursSummary(logs) {
+        const sorted = [...logs].sort((a, b) => `${a.date || ''} ${a.time || ''}`.localeCompare(`${b.date || ''} ${b.time || ''}`));
+        const openByEmp = new Map();
+        const byEmp = new Map();
+        const byWeek = new Map();
+        const byMonth = new Map();
+        let incompletePairs = 0;
+
+        const ensureBucket = (map, key, label) => {
+          if (!map.has(key)) map.set(key, { key, label, minutes: 0 });
+          return map.get(key);
+        };
+
+        const addMinutes = (empId, empName, dateIso, minutes) => {
+          const monthKey = (dateIso || '').slice(0, 7) || 'Sin fecha';
+          const mondayIso = dateIso ? toIso(getMonday(parseIso(dateIso))) : 'Sin semana';
+          ensureBucket(byEmp, empId, empName).minutes += minutes;
+          ensureBucket(byWeek, `${empId}__${mondayIso}`, `${empName} · Sem ${mondayIso}`).minutes += minutes;
+          ensureBucket(byMonth, `${empId}__${monthKey}`, `${empName} · ${monthKey}`).minutes += minutes;
+        };
+
+        for (const log of sorted) {
+          const empId = log.employeeId || log.employeeName || 'unknown';
+          const empName = getEmp(log.employeeId)?.name || log.employeeName || '—';
+          const dt = new Date(`${log.date}T${(log.time || '00:00').slice(0, 5)}:00`);
+          if (log.type === 'in') {
+            if (openByEmp.has(empId)) incompletePairs++;
+            openByEmp.set(empId, { dt, date: log.date });
+          } else if (log.type === 'out') {
+            const open = openByEmp.get(empId);
+            if (!open || isNaN(open.dt.getTime()) || isNaN(dt.getTime())) {
+              incompletePairs++;
+              continue;
+            }
+            const diffMin = Math.round((dt.getTime() - open.dt.getTime()) / 60000);
+            if (diffMin > 0 && diffMin <= 24 * 60) {
+              addMinutes(empId, empName, open.date || log.date, diffMin);
+            } else {
+              incompletePairs++;
+            }
+            openByEmp.delete(empId);
+          }
+        }
+        incompletePairs += openByEmp.size;
+        const fmtHours = (min) => `${(min / 60).toFixed(2)} h`;
+        return {
+          byEmp: [...byEmp.values()].map(x => ({ ...x, formatted: fmtHours(x.minutes) })),
+          byWeek: [...byWeek.values()].sort((a, b) => a.label.localeCompare(b.label)).map(x => ({ ...x, formatted: fmtHours(x.minutes) })),
+          byMonth: [...byMonth.values()].sort((a, b) => a.label.localeCompare(b.label)).map(x => ({ ...x, formatted: fmtHours(x.minutes) })),
+          totalFormatted: fmtHours([...byEmp.values()].reduce((s, x) => s + x.minutes, 0)),
+          incompletePairs
+        };
+      }
+
+      function exportClockPdf(logs) {
+        const company = getCompanyInfo();
+        const summary = computeWorkedHoursSummary(logs);
+        const win = window.open('', '_blank');
+        if (!win) { showToast('Permite las ventanas emergentes para sacar el PDF', 'warning'); return; }
+        const rowsHtml = logs.map(l => {
+          const empName = getEmp(l.employeeId)?.name || l.employeeName || '—';
+          const distText = typeof l.distMeters === 'number' ? `${l.distMeters} m` : '—';
+          const coordText = (typeof l.lat === 'number' && typeof l.lng === 'number') ? `${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}` : 'Sin GPS';
+          return `<tr>
+            <td>${escapeHtml(l.date)}</td>
+            <td>${escapeHtml(l.time)}</td>
+            <td>${escapeHtml(empName)}</td>
+            <td>${l.type === 'in' ? 'ENTRADA' : 'SALIDA'}</td>
+            <td>${escapeHtml(coordText)}</td>
+            <td>${escapeHtml(distText)}</td>
+            <td>${escapeHtml(l.note || '')}</td>
+          </tr>`;
+        }).join('');
+        const empSummaryHtml = summary.byEmp.map(r => `<li><strong>${escapeHtml(r.label)}:</strong> ${escapeHtml(r.formatted)}</li>`).join('') || '<li>Sin pares completos</li>';
+        const weekSummaryHtml = summary.byWeek.map(r => `<tr><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.formatted)}</td></tr>`).join('') || '<tr><td colspan="2">Sin datos</td></tr>';
+        const monthSummaryHtml = summary.byMonth.map(r => `<tr><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.formatted)}</td></tr>`).join('') || '<tr><td colspan="2">Sin datos</td></tr>';
+        win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Fichajes - ${escapeHtml(company.name)}</title><style>
+          body{font-family:Arial,sans-serif;padding:24px;color:#111}
+          h1{margin:0 0 4px;font-size:20px}
+          h2{margin:18px 0 6px;font-size:14px}
+          .meta{font-size:12px;color:#444;margin-bottom:14px;line-height:1.5}
+          .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+          table{width:100%;border-collapse:collapse;font-size:11px}
+          th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}
+          th{background:#f3f4f6}
+          @media print{button{display:none}}
+        </style></head><body>
+          <h1>Registro de Fichajes</h1>
+          <div class="meta">
+            <strong>Empresa:</strong> ${escapeHtml(company.name)} ${company.cif ? `· CIF: ${escapeHtml(company.cif)}` : ''}<br>
+            ${company.address ? `<strong>Dirección:</strong> ${escapeHtml(company.address)} (Radio: ${escapeHtml(company.radiusMeters)} m)<br>` : ''}
+            ${company.phone ? `<strong>Teléfono:</strong> ${escapeHtml(company.phone)}<br>` : ''}
+            <strong>Intervalo:</strong> ${escapeHtml(clockFromDate)} a ${escapeHtml(clockToDate)} · <strong>Total horas trabajadas:</strong> ${escapeHtml(summary.totalFormatted)} · <strong>Registros:</strong> ${logs.length}
+            ${summary.incompletePairs ? `<br><span style="color:#b8000b;font-weight:bold">Aviso: ${summary.incompletePairs} fichaje(s) sin pareja entrada/salida completa.</span>` : ''}
+          </div>
+          <button onclick="window.print()" style="margin-bottom:14px;padding:8px 14px;font-weight:bold;cursor:pointer">Imprimir / Guardar PDF</button>
+          <h2>Resumen por empleado</h2>
+          <ul>${empSummaryHtml}</ul>
+          <div class="grid2">
+            <div><h2>Horas por semana</h2><table><thead><tr><th>Empleado / Semana</th><th>Horas</th></tr></thead><tbody>${weekSummaryHtml}</tbody></table></div>
+            <div><h2>Horas por mes</h2><table><thead><tr><th>Empleado / Mes</th><th>Horas</th></tr></thead><tbody>${monthSummaryHtml}</tbody></table></div>
+          </div>
+          <h2>Detalle de fichajes</h2>
+          <table><thead><tr><th>Fecha</th><th>Hora</th><th>Empleado</th><th>Tipo</th><th>GPS</th><th>Distancia</th><th>Nota</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+          <div style="display:flex;justify-content:space-between;gap:48px;margin-top:44px;font-size:12px;">
+            <div style="flex:1;border-top:1px solid #111;padding-top:6px;text-align:center;font-weight:bold;">Firma del trabajador/a</div>
+            <div style="flex:1;border-top:1px solid #111;padding-top:6px;text-align:center;font-weight:bold;">Firma de la empresa</div>
+          </div>
+        </body></html>`);
+        win.document.close();
+      }
+
+      function renderClock(container) {
+        const emps = getStoreEmployees(true);
+        const company = getCompanyInfo();
+        const radius = Number(company.radiusMeters) || DEFAULT_GEOFENCE_RADIUS_METERS;
+        const hasCoords = typeof company.lat === 'number' && typeof company.lng === 'number';
+        const todayIso = toIso(todayDate());
+        const tmr = tomorrowDate();
+        const tmrIso = toIso(tmr);
+        const todayShift = findShiftForDate(session.employeeId, todayIso)?.shift || '-';
+        const tmrShift = findShiftForDate(session.employeeId, tmrIso)?.shift || '-';
+
+        const myTodayLogs = getStoreClockLogs().filter(c => c.employeeId === session.employeeId && c.date === todayIso).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+        const lastLog = myTodayLogs[myTodayLogs.length - 1];
+        const nextType = (!lastLog || lastLog.type === 'out') ? 'in' : 'out';
+
+        const filteredLogs = getStoreClockLogs()
+          .filter(c => isManager() ? true : c.employeeId === session.employeeId)
+          .filter(c => (!clockFromDate || c.date >= clockFromDate) && (!clockToDate || c.date <= clockToDate))
+          .filter(c => !isManager() || clockEmpFilter === 'all' || c.employeeId === clockEmpFilter)
+          .sort((a, b) => (`${a.date} ${a.time}`).localeCompare(`${b.date} ${b.time}`));
+
+        const clockPairs = [];
+        const openPairByEmp = new Map();
+        for (const log of filteredLogs) {
+          const empId = log.employeeId || log.employeeName || 'unknown';
+          const empName = getEmp(log.employeeId)?.name || log.employeeName || '—';
+          if (log.type === 'in') {
+            const pair = { id: log.id, empId, empName, date: log.date, inLog: log, outLog: null };
+            clockPairs.push(pair);
+            openPairByEmp.set(empId, pair);
+          } else if (log.type === 'out') {
+            const open = openPairByEmp.get(empId);
+            if (open && !open.outLog) {
+              open.outLog = log;
+              openPairByEmp.delete(empId);
+            } else {
+              clockPairs.push({ id: log.id, empId, empName, date: log.date, inLog: null, outLog: log });
+            }
+          }
+        }
+        clockPairs.sort((a, b) => `${b.date} ${b.inLog?.time || b.outLog?.time || '00:00'}`.localeCompare(`${a.date} ${a.inLog?.time || a.outLog?.time || '00:00'}`));
+
+        let whoWorksHtml = '';
+        if (isManager()) {
+          const onShiftNow = [];
+          const pendingClock = [];
+          const onVacation = [];
+          const todayLogsAll = getStoreClockLogs().filter(c => c.date === todayIso);
+          emps.forEach(emp => {
+            const vacToday = getStoreVacations().some(v => v.employeeId === emp.id && v.startDate <= todayIso && v.endDate >= todayIso && v.status !== 'rejected');
+            if (vacToday) { onVacation.push(emp.name); return; }
+            const empLogs = todayLogsAll.filter(c => c.employeeId === emp.id).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+            const last = empLogs[empLogs.length - 1];
+            const sh = findShiftForDate(emp.id, todayIso)?.shift || '-';
+            if (last && last.type === 'in') onShiftNow.push(emp.name);
+            else if (sh && sh !== '-' && sh.toUpperCase() !== 'LIBRE') pendingClock.push(`${emp.name} (${sh})`);
+          });
+          whoWorksHtml = `
+            <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4 sm:p-5 space-y-3">
+              <h3 class="text-sm font-black text-[#1F2937]">Quién trabaja hoy (${todayDate().getDate()}/${todayDate().getMonth() + 1})</h3>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
+                  <div class="text-[11px] font-black uppercase text-emerald-800">En turno ahora (${onShiftNow.length})</div>
+                  <div class="font-semibold text-emerald-950 mt-1">${onShiftNow.length ? onShiftNow.map(escapeHtml).join(', ') : 'Nadie en turno'}</div>
+                </div>
+                <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3">
+                  <div class="text-[11px] font-black uppercase text-amber-800">Pendientes de fichar (${pendingClock.length})</div>
+                  <div class="font-semibold text-amber-950 mt-1">${pendingClock.length ? pendingClock.map(escapeHtml).join(', ') : 'Todos al día'}</div>
+                </div>
+                <div class="rounded-2xl bg-blue-50 border border-blue-200 p-3">
+                  <div class="text-[11px] font-black uppercase text-blue-800">De vacaciones hoy (${onVacation.length})</div>
+                  <div class="font-semibold text-blue-950 mt-1">${onVacation.length ? onVacation.map(escapeHtml).join(', ') : 'Ninguno'}</div>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        container.innerHTML = `
+          <div class="space-y-5">
+            <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 sm:p-6 text-center space-y-4">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-gray-500">${DAYS_FULL[todayDate().getDay()]} ${todayDate().getDate()} de ${MONTHS_FULL[todayDate().getMonth()]}</div>
+              <div id="live-clock-display" class="text-4xl sm:text-5xl font-black font-mono tracking-tight text-[#1F2937]">${nowTimeStr()}:00</div>
+              <div class="text-xs font-semibold ${hasCoords ? 'text-emerald-700' : 'text-gray-500'}">
+                ${hasCoords ? `📍 Radio activo: ${radius} m (${escapeHtml(company.address || company.name)})` : '📍 Fichaje sin restricción de radio (configura la dirección en Equipo)'}
+              </div>
+              <div class="flex justify-center">
+                <button type="button" id="btn-clock-enable-notif" class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${('Notification' in window && Notification.permission === 'granted') ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-gray-900 text-white hover:bg-black'}">
+                  ${('Notification' in window && Notification.permission === 'granted') ? '🔔 Avisos de fichaje activos' : '🔔 Activar avisos al tocar fichar'}
+                </button>
+              </div>
+              <div class="max-w-md mx-auto">
+                <input id="clock-note-input" type="text" placeholder="Nota / incidencia opcional (ej: retraso 5 min, cierre caja...)" class="w-full rounded-xl border border-gray-300 bg-gray-50 px-3.5 py-2 text-xs font-medium" />
+              </div>
+              <div class="grid grid-cols-2 gap-3 max-w-md mx-auto">
+                <button type="button" id="btn-clock-in" class="py-4 rounded-2xl font-black text-base shadow-md transition ${nextType === 'in' ? 'bg-[#16A34A] hover:bg-emerald-700 text-white ring-4 ring-emerald-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-800'}">Fichar ENTRADA</button>
+                <button type="button" id="btn-clock-out" class="py-4 rounded-2xl font-black text-base shadow-md transition ${nextType === 'out' ? 'bg-[#E30613] hover:bg-[#B8000B] text-white ring-4 ring-red-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-800'}">Fichar SALIDA</button>
+              </div>
+            </div>
+
+            ${whoWorksHtml}
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="rounded-3xl bg-emerald-100 border-2 border-emerald-700 text-emerald-950 p-5 shadow-sm">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="px-3 py-1 rounded-full bg-emerald-900 text-emerald-50 text-[11px] font-black uppercase">Turno de hoy</span>
+                  <span class="text-xs font-extrabold">${DAYS_FULL[todayDate().getDay()]} ${todayDate().getDate()}</span>
+                </div>
+                <div class="rounded-2xl bg-white/90 border-2 border-emerald-900 px-4 py-4 text-center">
+                  <div class="text-[11px] font-black uppercase text-emerald-900">Horario</div>
+                  <div class="text-xl sm:text-2xl font-black mt-1 leading-snug text-[#111827]">${formatSplitShiftHtml(todayShift)}</div>
+                </div>
+              </div>
+
+              <div class="rounded-3xl bg-[#EAFF00] border-2 border-[#111827] text-[#111827] p-5 shadow-sm">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="px-3 py-1 rounded-full bg-[#111827] text-[#EAFF00] text-[11px] font-black uppercase">Aviso de mañana</span>
+                  <span class="text-xs font-extrabold">${DAYS_FULL[tmr.getDay()]} ${tmr.getDate()}</span>
+                </div>
+                <div class="rounded-2xl bg-white/90 border-2 border-[#111827] px-4 py-4 text-center">
+                  <div class="text-[11px] font-black uppercase text-gray-700">Turno</div>
+                  <div class="text-xl sm:text-2xl font-black mt-1 leading-snug text-[#111827]">${formatSplitShiftHtml(tmrShift)}</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4 sm:p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-black text-[#1F2937]">Historial de fichajes (${clockPairs.length})</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="btn-clock-quick-week" class="px-2.5 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-bold">Esta semana</button>
+                  <button type="button" id="btn-clock-quick-month" class="px-2.5 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-bold">Este mes</button>
+                  <input id="clock-from" type="date" value="${clockFromDate}" class="rounded-xl border border-gray-300 px-2.5 py-1.5 text-xs font-bold" />
+                  <input id="clock-to" type="date" value="${clockToDate}" class="rounded-xl border border-gray-300 px-2.5 py-1.5 text-xs font-bold" />
+                  ${isManager() ? `
+                    <select id="clock-emp-filter" class="rounded-xl border border-gray-300 px-2.5 py-1.5 text-xs font-bold">
+                      <option value="all">Todos</option>
+                      ${emps.map(e => `<option value="${e.id}" ${clockEmpFilter === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`).join('')}
+                    </select>
+                    <button type="button" id="btn-clock-add-manual" class="px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-extrabold">+ Añadir</button>
+                    <button type="button" id="btn-clock-pdf" class="px-3 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold">Sacar PDF</button>
+                  ` : ''}
+                </div>
+              </div>
+
+              <div class="overflow-x-auto smooth-scroll">
+                <table class="w-full text-left border-collapse min-w-[640px]">
+                  <thead>
+                    <tr class="border-b border-gray-100 text-[11px] font-black uppercase text-gray-500">
+                      <th class="px-3 py-2.5">Fecha</th><th class="px-3 py-2.5">Empleado</th><th class="px-3 py-2.5">Entrada</th><th class="px-3 py-2.5">Salida</th><th class="px-3 py-2.5">GPS / Nota</th>${isManager() ? '<th class="px-3 py-2.5 text-right">Acciones</th>' : ''}
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-100 text-xs">
+                    ${clockPairs.length === 0 ? `<tr><td colspan="${isManager() ? 6 : 5}" class="px-3 py-6 text-center text-gray-500">Sin fichajes en este rango.</td></tr>` : clockPairs.map(p => {
+                      const gpsItems = [p.inLog, p.outLog].filter(x => x && typeof x.lat === 'number' && typeof x.lng === 'number');
+                      const gpsHtml = gpsItems.length
+                        ? gpsItems.map((x, i) => `<a href="https://maps.google.com/?q=${x.lat},${x.lng}" target="_blank" rel="noopener" class="text-blue-600 underline font-semibold">${i === 0 ? 'E:' : 'S:'} ${typeof x.distMeters === 'number' ? `${x.distMeters} m` : 'Mapa'}</a>`).join(' · ')
+                        : '<span class="text-gray-400">—</span>';
+                      const nt = [p.inLog?.note, p.outLog?.note].filter(Boolean).join(' | ');
+                      const actionsHtml = isManager() ? [
+                        p.inLog ? `<button type="button" data-edit-clock="${p.inLog.id}" class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-bold mr-1" title="Editar entrada">✎ E</button><button type="button" data-del-clock="${p.inLog.id}" class="px-2 py-1 rounded-lg bg-red-50 text-[#B8000B] font-bold mr-1" title="Borrar entrada">✕ E</button>` : '',
+                        p.outLog ? `<button type="button" data-edit-clock="${p.outLog.id}" class="px-2 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 font-bold mr-1" title="Editar salida">✎ S</button><button type="button" data-del-clock="${p.outLog.id}" class="px-2 py-1 rounded-lg bg-red-50 text-[#B8000B] font-bold" title="Borrar salida">✕ S</button>` : ''
+                      ].join('') : '';
+                      return `<tr>
+                        <td class="px-3 py-2.5 font-mono">${escapeHtml(p.date)}</td>
+                        <td class="px-3 py-2.5 font-bold">${escapeHtml(p.empName)}</td>
+                        <td class="px-3 py-2.5">${p.inLog ? `<span class="inline-flex items-center gap-1.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">ENTRADA</span><span class="font-mono font-bold">${escapeHtml(p.inLog.time)}</span></span>` : '<span class="text-gray-400">—</span>'}</td>
+                        <td class="px-3 py-2.5">${p.outLog ? `<span class="inline-flex items-center gap-1.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-red-800">SALIDA</span><span class="font-mono font-bold">${escapeHtml(p.outLog.time)}</span></span>` : '<span class="text-amber-600 font-semibold">Pendiente</span>'}</td>
+                        <td class="px-3 py-2.5">${gpsHtml}${nt ? `<div class="text-[10px] italic text-gray-600 mt-0.5">${escapeHtml(nt)}</div>` : ''}</td>
+                        ${isManager() ? `<td class="px-3 py-2.5 text-right whitespace-nowrap">${actionsHtml}</td>` : ''}
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>`;
+
+        const doClock = async (type) => {
+          const noteVal = document.getElementById('clock-note-input')?.value.trim() || '';
+          const geo = await verifyGeofenceOrBlock();
+          if (!geo.ok) return;
+          data.clockLogs.unshift({
+            id: uid(),
+            storeId: currentStoreId(),
+            employeeId: session.employeeId,
+            employeeName: session.name,
+            date: toIso(todayDate()),
+            time: nowTimeStr(),
+            type,
+            lat: geo.pos?.lat ?? null,
+            lng: geo.pos?.lng ?? null,
+            distMeters: geo.distMeters,
+            note: noteVal
+          });
+          safeSaveData();
+          renderClock(container);
+          showToast(type === 'in' ? 'Entrada fichada' : 'Salida fichada');
+        };
+
+        document.getElementById('btn-clock-in')?.addEventListener('click', () => doClock('in'));
+        document.getElementById('btn-clock-out')?.addEventListener('click', () => doClock('out'));
+        document.getElementById('btn-clock-enable-notif')?.addEventListener('click', async () => {
+          if (!('Notification' in window)) { showToast('Tu navegador no soporta notificaciones', 'warning'); return; }
+          const perm = await Notification.requestPermission();
+          if (perm === 'granted') {
+            showToast('Avisos de fichaje activados');
+            try { new Notification('Avisos de fichaje activos', { body: 'Te avisaremos cuando llegue la hora de entrada o salida de tu turno.' }); } catch (e) {}
+          } else {
+            showToast('Permiso de notificaciones no concedido', 'warning');
+          }
+          renderClock(container);
+        });
+        document.getElementById('btn-clock-quick-week')?.addEventListener('click', () => { clockFromDate = toIso(getMonday(todayDate())); clockToDate = toIso(todayDate()); renderClock(container); });
+        document.getElementById('btn-clock-quick-month')?.addEventListener('click', () => { const td = todayDate(); clockFromDate = toIso(new Date(td.getFullYear(), td.getMonth(), 1)); clockToDate = toIso(td); renderClock(container); });
+        document.getElementById('clock-from')?.addEventListener('change', (e) => { clockFromDate = e.target.value; renderClock(container); });
+        document.getElementById('clock-to')?.addEventListener('change', (e) => { clockToDate = e.target.value; renderClock(container); });
+        document.getElementById('clock-emp-filter')?.addEventListener('change', (e) => { clockEmpFilter = e.target.value; renderClock(container); });
+        document.getElementById('btn-clock-pdf')?.addEventListener('click', () => exportClockPdf(filteredLogs));
+
+        document.getElementById('btn-clock-add-manual')?.addEventListener('click', () => {
+          openModal({
+            title: 'Añadir fichaje manual',
+            bodyHtml: `<div class="space-y-3">
+              <select id="m-clk-emp" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold">${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select>
+              <div class="grid grid-cols-3 gap-2">
+                <input id="m-clk-date" type="date" value="${todayIso}" class="rounded-xl border border-gray-300 px-2 py-2 text-xs font-bold" />
+                <input id="m-clk-time" type="time" value="${nowTimeStr()}" class="rounded-xl border border-gray-300 px-2 py-2 text-xs font-bold" />
+                <select id="m-clk-type" class="rounded-xl border border-gray-300 px-2 py-2 text-xs font-bold"><option value="in">ENTRADA</option><option value="out">SALIDA</option></select>
+              </div>
+              <input id="m-clk-note" type="text" placeholder="Nota" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            </div>`,
+            buttons: [
+              { text: 'Cancelar' },
+              { text: 'Guardar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => {
+                const empId = document.getElementById('m-clk-emp').value;
+                data.clockLogs.unshift({ id: uid(), storeId: currentStoreId(), employeeId: empId, employeeName: getEmp(empId)?.name || '', date: document.getElementById('m-clk-date').value, time: document.getElementById('m-clk-time').value, type: document.getElementById('m-clk-type').value, note: document.getElementById('m-clk-note').value.trim() });
+                safeSaveData(); renderClock(container); showToast('Fichaje añadido');
+              }}
+            ]
+          });
+        });
+
+        document.querySelectorAll('[data-edit-clock]').forEach(btn => btn.addEventListener('click', () => {
+          const log = data.clockLogs.find(x => x.id === btn.dataset.editClock);
+          if (!log) return;
+          openModal({
+            title: 'Editar fichaje',
+            bodyHtml: `<div class="space-y-3">
+              <div class="grid grid-cols-3 gap-2">
+                <input id="e-clk-date" type="date" value="${log.date}" class="rounded-xl border border-gray-300 px-2 py-2 text-xs font-bold" />
+                <input id="e-clk-time" type="time" value="${log.time}" class="rounded-xl border border-gray-300 px-2 py-2 text-xs font-bold" />
+                <select id="e-clk-type" class="rounded-xl border border-gray-300 px-2 py-2 text-xs font-bold"><option value="in" ${log.type === 'in' ? 'selected' : ''}>ENTRADA</option><option value="out" ${log.type === 'out' ? 'selected' : ''}>SALIDA</option></select>
+              </div>
+              <input id="e-clk-note" type="text" value="${escapeHtml(log.note || '')}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            </div>`,
+            buttons: [
+              { text: 'Cancelar' },
+              { text: 'Guardar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => {
+                log.date = document.getElementById('e-clk-date').value;
+                log.time = document.getElementById('e-clk-time').value;
+                log.type = document.getElementById('e-clk-type').value;
+                log.note = document.getElementById('e-clk-note').value.trim();
+                safeSaveData(); renderClock(container); showToast('Fichaje editado');
+              }}
+            ]
+          });
+        }));
+
+        document.querySelectorAll('[data-del-clock]').forEach(btn => btn.addEventListener('click', () => {
+          data.clockLogs = data.clockLogs.filter(x => x.id !== btn.dataset.delClock);
+          safeSaveData(); renderClock(container); showToast('Fichaje eliminado', 'info');
+        }));
+      }
+
+      // ---------- TAREAS ----------
+      function renderTasks(container) {
+        const emps = getStoreEmployees(false);
+        const todayIso = toIso(todayDate());
+        const storeTasks = getStoreTasks().filter(t => isManager() || t.assignedTo === 'all' || t.assignedTo === session.employeeId);
+        const allTasks = storeTasks.filter(t => taskDateFilter === 'all' ? true : taskDateFilter === 'today' ? t.date === todayIso : t.date === taskDateFilter);
+        const filtered = allTasks.filter(t => taskFilter === 'all' || (taskFilter === 'pending' ? !t.done : t.done));
+        const doneCountInView = allTasks.filter(t => t.done).length;
+        const priBadge = { alta: 'bg-red-100 text-[#B8000B]', media: 'bg-amber-100 text-[#D97706]', baja: 'bg-gray-100 text-gray-600' };
+
+        container.innerHTML = `
+          <div class="${isManager() ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}">
+            ${isManager() ? `
+              <div class="lg:col-span-4 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 lg:sticky lg:top-20">
+                <h3 class="text-sm font-black text-[#1F2937] mb-3">Nueva tarea diaria</h3>
+                <form id="form-add-task" class="space-y-3">
+                  <input id="t-title" type="text" required placeholder="Ej. Revisar lineales" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-medium" />
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <select id="t-assign" class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold"><option value="all">Todos</option>${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select>
+                    <select id="t-pri" class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold"><option value="alta">Alta</option><option value="media" selected>Media</option><option value="baja">Baja</option></select>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <input id="t-date" type="date" value="${todayIso}" class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold" />
+                    <input id="t-time" type="time" class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold" />
+                  </div>
+                  <button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] hover:bg-[#B8000B] text-white text-sm font-extrabold">Subir tarea</button>
+                </form>
+              </div>` : ''}
+
+            <div class="${isManager() ? 'lg:col-span-8 space-y-4' : 'space-y-4'}">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="inline-flex bg-white border border-gray-200 rounded-2xl p-1 gap-1">
+                    <button type="button" data-tdf="today" class="task-date-btn px-3 py-2 rounded-xl text-xs font-bold ${taskDateFilter === 'today' ? 'bg-[#1F2937] text-white' : 'text-gray-600'}">Hoy</button>
+                    <button type="button" data-tdf="all" class="task-date-btn px-3 py-2 rounded-xl text-xs font-bold ${taskDateFilter === 'all' ? 'bg-[#1F2937] text-white' : 'text-gray-600'}">Todas</button>
+                    <input id="task-date-picker" type="date" value="${taskDateFilter !== 'today' && taskDateFilter !== 'all' ? taskDateFilter : ''}" class="rounded-xl border border-gray-200 px-2 py-1 text-xs font-bold bg-gray-50 min-h-[34px]" />
+                  </div>
+                  <div class="inline-flex bg-white border border-gray-200 rounded-2xl p-1 gap-1">
+                    ${['all', 'pending', 'done'].map(f => `<button type="button" data-tf="${f}" class="task-filter-btn px-3 py-2 rounded-xl text-xs font-bold ${taskFilter === f ? 'bg-[#E30613] text-white' : 'text-gray-600'}">${f === 'all' ? 'Todas' : f === 'pending' ? 'Pendientes' : 'Hechas'}</button>`).join('')}
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="btn-enable-notif" class="px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold">🔔 Avisos</button>
+                  ${isManager() && doneCountInView > 0 ? `<button type="button" id="btn-clear-done-tasks" class="px-3 py-2 rounded-xl bg-red-50 text-[#B8000B] text-xs font-extrabold">Limpiar (${doneCountInView})</button>` : ''}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                ${filtered.length === 0 ? `<div class="md:col-span-2 bg-white rounded-3xl border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500">No hay tareas en esta vista.</div>` : filtered.map(t => {
+                  const who = t.assignedTo === 'all' ? 'Todos' : (getEmp(t.assignedTo)?.name || 'Empleado');
+                  return `<div class="bg-white rounded-2xl border ${t.done ? 'border-emerald-200 bg-emerald-50/40' : 'border-gray-200/80'} p-4 flex items-start gap-3 shadow-xs">
+                    <button type="button" data-toggle-task="${t.id}" class="mt-0.5 w-7 h-7 rounded-lg border-2 flex items-center justify-center shrink-0 ${t.done ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-gray-300 bg-white'}">${t.done ? '✓' : ''}</button>
+                    <div class="flex-1 min-w-0">
+                      <div class="text-sm font-bold ${t.done ? 'line-through text-gray-500' : 'text-[#1F2937]'}">${escapeHtml(t.title)}</div>
+                      <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${priBadge[t.priority] || priBadge.media}">${t.priority}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">${escapeHtml(who)}</span>
+                        ${t.time ? `<span class="text-[11px] font-mono font-bold text-gray-500">🕒 ${escapeHtml(t.time)}</span>` : ''}
+                      </div>
+                    </div>
+                    ${isManager() ? `<button type="button" data-del-task="${t.id}" class="p-2 rounded-lg text-gray-400 hover:text-[#B8000B] text-xs font-bold">✕</button>` : ''}
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>`;
+
+        document.getElementById('btn-enable-notif')?.addEventListener('click', async () => {
+          if (!('Notification' in window)) { showToast('Tu navegador no soporta notificaciones', 'warning'); return; }
+          const perm = await Notification.requestPermission();
+          showToast(perm === 'granted' ? 'Avisos activados' : 'Permiso no concedido', perm === 'granted' ? 'success' : 'warning');
+        });
+        document.querySelectorAll('.task-date-btn').forEach(b => b.addEventListener('click', () => { taskDateFilter = b.dataset.tdf; renderTasks(container); }));
+        document.getElementById('task-date-picker')?.addEventListener('change', (e) => { taskDateFilter = e.target.value || 'all'; renderTasks(container); });
+        document.querySelectorAll('.task-filter-btn').forEach(b => b.addEventListener('click', () => { taskFilter = b.dataset.tf; renderTasks(container); }));
+        document.getElementById('btn-clear-done-tasks')?.addEventListener('click', () => {
+          const ids = new Set(allTasks.filter(t => t.done).map(t => t.id));
+          data.tasks = data.tasks.filter(t => !ids.has(t.id));
+          safeSaveData(); renderAll(); showToast('Completadas eliminadas', 'info');
+        });
+        document.getElementById('form-add-task')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          data.tasks.unshift({
+            id: uid(), storeId: currentStoreId(), title: document.getElementById('t-title').value.trim(),
+            assignedTo: document.getElementById('t-assign').value, priority: document.getElementById('t-pri').value,
+            date: document.getElementById('t-date').value || todayIso, time: document.getElementById('t-time').value || '',
+            done: false, doneBy: '', doneAt: ''
+          });
+          safeSaveData(); renderAll(); showToast('Tarea subida');
+        });
+        document.querySelectorAll('[data-toggle-task]').forEach(b => b.addEventListener('click', () => {
+          const t = data.tasks.find(x => x.id === b.dataset.toggleTask);
+          if (!t) return;
+          t.done = !t.done;
+          t.doneBy = t.done ? session.name : '';
+          t.doneAt = t.done ? nowTimeStr() : '';
+          safeSaveData(); renderAll();
+        }));
+        document.querySelectorAll('[data-del-task]').forEach(b => b.addEventListener('click', () => {
+          data.tasks = data.tasks.filter(x => x.id !== b.dataset.delTask);
+          safeSaveData(); renderAll();
+        }));
+      }
+
+      // ---------- HORAS ----------
+      function renderHours(container) {
+        const emps = getStoreEmployees(true);
+        const allHours = getStoreHours().filter(h => isManager() || h.employeeId === session.employeeId);
+        const filtered = allHours.filter(h => hoursEmpFilter === 'all' || h.employeeId === hoursEmpFilter).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        const balances = emps.filter(e => isManager() || e.id === session.employeeId).map(e => ({
+          emp: e,
+          total: Math.round(getStoreHours().filter(h => h.employeeId === e.id).reduce((acc, h) => acc + Number(h.delta || 0), 0) * 100) / 100
+        }));
+        const fmtDelta = (d) => `${d > 0 ? '+' : ''}${d} h`;
+
+        container.innerHTML = `
+          <div class="${isManager() ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}">
+            ${isManager() ? `
+              <div class="lg:col-span-4 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 lg:sticky lg:top-20">
+                <h3 class="text-sm font-black text-[#1F2937] mb-3">Registrar horas (+ / -)</h3>
+                <form id="form-add-hour" class="space-y-3">
+                  <select id="h-emp" required class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold">
+                    ${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}${e.isManager ? ' (Tú)' : ''}</option>`).join('')}
+                  </select>
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <input id="h-date" type="date" value="${toIso(todayDate())}" required class="rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold" />
+                    <input id="h-delta" type="number" step="0.25" required placeholder="1.5 o -1" class="rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-bold" />
+                  </div>
+                  <input id="h-reason" type="text" required placeholder="Motivo" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-medium" />
+                  <button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] hover:bg-[#B8000B] text-white text-sm font-extrabold">Guardar movimiento</button>
+                </form>
+              </div>` : ''}
+
+            <div class="${isManager() ? 'lg:col-span-8 space-y-4' : 'space-y-4'}">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                ${balances.map(({ emp, total }) => `
+                  <div class="bg-white rounded-2xl border ${emp.isManager ? 'border-amber-300' : 'border-gray-200/80'} p-3.5 shadow-xs flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-[11px] font-bold text-gray-500 truncate">${escapeHtml(emp.name)}</div>
+                      <div class="text-lg font-black mt-0.5 ${total > 0 ? 'text-[#16A34A]' : total < 0 ? 'text-[#B8000B]' : 'text-[#1F2937]'}">${fmtDelta(total)}</div>
+                    </div>
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-white font-black text-xs shrink-0" style="background:${getColorHex(emp.colorId)}">${escapeHtml(emp.name.charAt(0))}</div>
+                  </div>`).join('')}
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                ${isManager() ? `<select id="h-filter" class="rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-bold"><option value="all">Todos</option>${emps.map(e => `<option value="${e.id}" ${hoursEmpFilter === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`).join('')}</select>` : '<div></div>'}
+                <div class="flex items-center gap-2">
+                  <button type="button" id="btn-export-wa" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">WhatsApp</button>
+                  <button type="button" id="btn-export-csv" class="px-3 py-2 rounded-xl bg-[#1F2937] text-white text-xs font-bold">CSV</button>
+                </div>
+              </div>
+
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-x-auto smooth-scroll">
+                <table class="w-full text-left border-collapse min-w-[460px]">
+                  <thead>
+                    <tr class="border-b border-gray-100 text-[11px] font-black uppercase text-gray-500">
+                      <th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Empleado</th><th class="px-4 py-3">Horas</th><th class="px-4 py-3">Motivo</th>${isManager() ? '<th class="px-4 py-3 text-right">Acciones</th>' : ''}
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-100 text-sm">
+                    ${filtered.length === 0 ? `<tr><td colspan="${isManager() ? 5 : 4}" class="px-4 py-8 text-center text-gray-500 text-xs">Sin movimientos.</td></tr>` : filtered.map(h => {
+                      const d = Number(h.delta || 0);
+                      return `<tr>
+                        <td class="px-4 py-3 font-mono text-xs text-gray-600">${escapeHtml(h.date)}</td>
+                        <td class="px-4 py-3 font-bold">${escapeHtml(getEmp(h.employeeId)?.name || '—')}</td>
+                        <td class="px-4 py-3 font-black ${d > 0 ? 'text-[#16A34A]' : d < 0 ? 'text-[#B8000B]' : ''}">${fmtDelta(d)}</td>
+                        <td class="px-4 py-3 text-xs text-gray-600">${escapeHtml(h.reason || '')}</td>
+                        ${isManager() ? `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" data-edit-hour="${h.id}" class="px-2 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-bold mr-1">✎</button><button type="button" data-del-hour="${h.id}" class="px-2 py-1 rounded-lg bg-red-50 text-[#B8000B] text-xs font-bold">✕</button></td>` : ''}
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>`;
+
+        document.getElementById('form-add-hour')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const employeeId = document.getElementById('h-emp').value;
+          const delta = parseFloat(document.getElementById('h-delta').value);
+          if (!employeeId || isNaN(delta)) return;
+          data.hours.push({ id: uid(), storeId: currentStoreId(), employeeId, date: document.getElementById('h-date').value, delta, reason: document.getElementById('h-reason').value.trim() });
+          safeSaveData(); renderHours(container); showToast('Movimiento guardado');
+        });
+        document.getElementById('h-filter')?.addEventListener('change', (e) => { hoursEmpFilter = e.target.value; renderHours(container); });
+        document.querySelectorAll('[data-edit-hour]').forEach(btn => btn.addEventListener('click', () => {
+          const h = data.hours.find(x => x.id === btn.dataset.editHour);
+          if (!h) return;
+          openModal({
+            title: 'Editar movimiento de horas',
+            bodyHtml: `<div class="space-y-3">
+              <input id="eh-date" type="date" value="${h.date}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold" />
+              <input id="eh-delta" type="number" step="0.25" value="${h.delta}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold" />
+              <input id="eh-reason" type="text" value="${escapeHtml(h.reason || '')}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            </div>`,
+            buttons: [
+              { text: 'Cancelar' },
+              { text: 'Guardar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => {
+                h.date = document.getElementById('eh-date').value;
+                h.delta = parseFloat(document.getElementById('eh-delta').value) || 0;
+                h.reason = document.getElementById('eh-reason').value.trim();
+                safeSaveData(); renderHours(container); showToast('Movimiento actualizado');
+              }}
+            ]
+          });
+        }));
+        document.querySelectorAll('[data-del-hour]').forEach(b => b.addEventListener('click', () => {
+          data.hours = data.hours.filter(x => x.id !== b.dataset.delHour);
+          safeSaveData(); renderHours(container);
+        }));
+        document.getElementById('btn-export-wa')?.addEventListener('click', () => {
+          const lines = [`*Resumen de Horas - ${getStore(currentStoreId()).name}*`, ...balances.map(b => `• ${b.emp.name}: ${fmtDelta(b.total)}`)];
+          window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
+        });
+        document.getElementById('btn-export-csv')?.addEventListener('click', () => {
+          const rows = [['Fecha', 'Empleado', 'Horas', 'Motivo'], ...filtered.map(h => [h.date, getEmp(h.employeeId)?.name || '', h.delta, `"${String(h.reason || '').replace(/"/g, '""')}"`])];
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' }));
+          a.download = `horas_${currentStoreId()}_${toIso(todayDate())}.csv`;
+          a.click();
+        });
+      }
+
+      // ---------- VACACIONES ----------
+      function renderVacations(container) {
+        const emps = getStoreEmployees(true);
+        const allVacs = getStoreVacations().sort((a, b) => (a.requestedAt || 0) - (b.requestedAt || 0));
+        const myVacs = isManager() ? allVacs : allVacs.filter(v => v.employeeId === session.employeeId);
+        const firstDay = new Date(vacCalYear, vacCalMonth, 1);
+        const daysInMonth = new Date(vacCalYear, vacCalMonth + 1, 0).getDate();
+        const startOffset = (firstDay.getDay() + 6) % 7;
+
+        container.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div class="lg:col-span-7 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5">
+              <div class="flex items-center justify-between mb-4">
+                <button type="button" id="vac-prev" class="w-9 h-9 rounded-xl bg-gray-100 font-black">‹</button>
+                <h3 class="text-sm font-black">${MONTHS_FULL[vacCalMonth]} ${vacCalYear}</h3>
+                <button type="button" id="vac-next" class="w-9 h-9 rounded-xl bg-gray-100 font-black">›</button>
+              </div>
+              <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-black text-gray-500 mb-1"><div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div></div>
+              <div class="grid grid-cols-7 gap-1">
+                ${Array(startOffset).fill('<div></div>').join('')}
+                ${Array.from({ length: daysInMonth }, (_, i) => {
+                  const d = i + 1;
+                  const iso = toIso(new Date(vacCalYear, vacCalMonth, d));
+                  const hits = allVacs.filter(v => iso >= v.startDate && iso <= v.endDate);
+                  const uniqCount = new Set(hits.map(h => h.employeeId)).size;
+                  const hasConflict = uniqCount >= 2;
+                  return `<div class="min-h-[46px] rounded-xl border p-1 ${iso === toIso(todayDate()) ? 'neon-today' : hasConflict ? 'border-red-400 bg-red-50/60' : 'border-gray-100 bg-gray-50/60'}"><div class="flex items-center justify-between text-[11px] font-bold"><span>${d}</span>${hasConflict ? `<span class="text-[9px] font-black text-[#B8000B]">⚠️${uniqCount}</span>` : ''}</div><div class="flex flex-wrap gap-0.5 mt-0.5">${hits.slice(0,4).map(v => `<span class="w-2 h-2 rounded-full" style="background:${getColorHex(getEmp(v.employeeId)?.colorId)}"></span>`).join('')}</div></div>`;
+                }).join('')}
+              </div>
+            </div>
+            <div class="lg:col-span-5 space-y-4">
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-2.5">
+                <h3 class="text-sm font-black">${isManager() ? 'Días de vacaciones del equipo' : 'Tus días de vacaciones'}</h3>
+                ${(isManager() ? emps : [getEmp(session.employeeId)].filter(Boolean)).map(e => {
+                  const st = getVacStats(e.id);
+                  return `<div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-bold">${escapeHtml(e.name)}</span>
+                      <span class="text-gray-500">Quedan <strong class="text-[#1F2937]">${st.left}</strong> de ${st.total} d</span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full rounded-full" style="width:${st.pct}%; background:${getColorHex(e.colorId)}"></div></div>
+                  </div>`;
+                }).join('')}
+              </div>
+
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5">
+                <h3 class="text-sm font-black mb-3">${isManager() ? 'Añadir vacaciones' : 'Solicitar vacaciones'}</h3>
+                <form id="form-add-vac" class="space-y-3">
+                  ${isManager() ? `<select id="v-emp" class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold">${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select>` : ''}
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <input id="v-start" type="date" required class="rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold" />
+                    <input id="v-end" type="date" required class="rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold" />
+                  </div>
+                  <button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] text-white text-sm font-extrabold">Guardar</button>
+                </form>
+              </div>
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-2">
+                ${myVacs.map(v => {
+                  const overlaps = [...new Set(allVacs.filter(o => o.employeeId !== v.employeeId && o.startDate <= v.endDate && o.endDate >= v.startDate).map(o => getEmp(o.employeeId)?.name || '—'))];
+                  return `<div class="border ${overlaps.length ? 'border-red-300 bg-red-50/40' : 'border-gray-200'} rounded-2xl p-3 flex items-center justify-between gap-2"><div><div class="text-xs font-black">${escapeHtml(getEmp(v.employeeId)?.name || '—')}</div><div class="text-[11px] text-gray-600">${v.startDate} → ${v.endDate} (${diffDaysInclusive(v.startDate, v.endDate)}d)</div><div class="text-[10px] text-gray-400">🕒 Pedida: ${formatRequestedAt(v.requestedAt)}</div>${overlaps.length ? `<div class="text-[10px] font-bold text-[#B8000B] mt-0.5">⚠️ Coincide con: ${overlaps.map(escapeHtml).join(', ')}</div>` : ''}</div><div class="flex gap-1">${isManager() && v.status === 'pending' ? `<button type="button" data-vac-app="${v.id}" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">✓</button>` : ''}<button type="button" data-vac-del="${v.id}" class="px-2 py-1 rounded-lg bg-red-50 text-[#B8000B] text-xs font-bold">✕</button></div></div>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>`;
+        document.getElementById('vac-prev')?.addEventListener('click', () => { vacCalMonth--; if (vacCalMonth < 0) { vacCalMonth = 11; vacCalYear--; } renderVacations(container); });
+        document.getElementById('vac-next')?.addEventListener('click', () => { vacCalMonth++; if (vacCalMonth > 11) { vacCalMonth = 0; vacCalYear++; } renderVacations(container); });
+        document.getElementById('form-add-vac')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const empId = isManager() ? document.getElementById('v-emp').value : session.employeeId;
+          const startDate = document.getElementById('v-start').value;
+          const endDate = document.getElementById('v-end').value;
+          if (!startDate || !endDate || endDate < startDate) return;
+          const overlaps = [...new Set(allVacs.filter(o => o.employeeId !== empId && o.startDate <= endDate && o.endDate >= startDate).map(o => getEmp(o.employeeId)?.name || '—'))];
+          const saveVac = () => {
+            data.vacations.push({ id: uid(), storeId: currentStoreId(), employeeId: empId, startDate, endDate, status: isManager() ? 'approved' : 'pending', requestedAt: Date.now() });
+            safeSaveData(); renderVacations(container); showToast('Vacaciones guardadas');
+          };
+          if (overlaps.length) {
+            openModal({
+              title: 'Coincidencia de vacaciones',
+              bodyHtml: `<p class="text-sm">Esas fechas coinciden con: <strong>${overlaps.map(escapeHtml).join(', ')}</strong>. ¿Permitir igualmente?</p>`,
+              buttons: [
+                { text: 'Cancelar' },
+                { text: 'Permitir igualmente', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: saveVac }
+              ]
+            });
+          } else {
+            saveVac();
+          }
+        });
+        document.querySelectorAll('[data-vac-app]').forEach(b => b.addEventListener('click', () => { const v = data.vacations.find(x => x.id === b.dataset.vacApp); if (v) { v.status = 'approved'; safeSaveData(); renderVacations(container); } }));
+        document.querySelectorAll('[data-vac-del]').forEach(b => b.addEventListener('click', () => {
+          const id = b.dataset.vacDel;
+          openModal({
+            title: 'Eliminar vacaciones',
+            bodyHtml: '<p class="text-sm">¿Seguro que quieres eliminar este periodo de vacaciones?</p>',
+            buttons: [
+              { text: 'Cancelar' },
+              { text: 'Eliminar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#B8000B] text-white', onClick: () => { data.vacations = data.vacations.filter(x => x.id !== id); safeSaveData(); renderVacations(container); showToast('Vacaciones eliminadas', 'info'); } }
+            ]
+          });
+        }));
+      }
+
+      // ---------- HORARIOS ----------
+      function renderSchedules(container) {
+        const weeks = getStoreWeeks();
+        if (!selectedWeekId || !weeks.some(w => w.id === selectedWeekId)) selectedWeekId = getAutoWeekId() || weeks[0]?.id;
+        const week = weeks.find(w => w.id === selectedWeekId) || weeks[0];
+        const emps = getStoreEmployees(true);
+        const todayIso = toIso(todayDate());
+        const swaps = getStoreSwaps().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+        container.innerHTML = `
+          <div class="space-y-4">
+            <div class="no-print flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap gap-2">
+                ${weeks.map(w => `<button type="button" data-week-id="${w.id}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold border ${w.id === week.id ? 'bg-[#E30613] text-white border-[#E30613]' : 'bg-white text-gray-700 border-gray-200'}">${escapeHtml(w.label)}</button>`).join('')}
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${isManager() ? `<button type="button" id="btn-copy-prev-week" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-extrabold">Copiar semana anterior</button>` : ''}
+                <button type="button" id="btn-print-week" class="px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-extrabold">Imprimir / PDF</button>
+                ${isManager() ? `<button type="button" id="btn-clear-week" class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-[#B8000B] text-xs font-extrabold">Borrar horario</button>` : ''}
+              </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-x-auto smooth-scroll">
+              <table class="w-full text-left border-collapse min-w-[720px]">
+                <thead>
+                  <tr class="border-b border-gray-200 text-[11px] font-black uppercase">
+                    <th class="px-3 py-3 bg-gray-50 sticky left-0 z-20 border-r border-gray-200 shadow-[2px_0_6px_rgba(0,0,0,0.06)]">Empleado</th>
+                    ${week.dayLabels.map((lbl, idx) => `<th class="px-2.5 py-3 text-center ${week.dates[idx] === todayIso ? 'neon-today border-x-2 border-[#111827]' : 'bg-gray-50 text-gray-600'}">${escapeHtml(lbl)}</th>`).join('')}
+                    <th class="px-3 py-3 text-center bg-gray-50">Horas</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 text-xs">
+                  ${emps.map(emp => {
+                    const row = week.rows?.[emp.id] || { shifts: Array(7).fill('-'), hours: '-' };
+                    const empColor = getColorHex(emp.colorId);
+                    const isMe = emp.id === session?.employeeId;
+                    const empTint = isMe ? empColor + '1A' : '';
+                    const stickyBaseBg = document.documentElement.classList.contains('dark') ? '#1E293B' : '#FFFFFF';
+                    const stickyBgStyle = isMe
+                      ? `background: linear-gradient(${empTint}, ${empTint}), ${stickyBaseBg};`
+                      : `background-color: ${stickyBaseBg};`;
+                    return `<tr>
+                      <td class="px-3 py-3 font-black sticky left-0 z-20 border-r border-gray-200 shadow-[2px_0_6px_rgba(0,0,0,0.06)] whitespace-nowrap" style="border-left: 5px solid ${empColor}; ${stickyBgStyle}">
+                        <div class="flex items-center gap-2">
+                          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${empColor}"></span>
+                          <span style="color:${empColor}">${escapeHtml(emp.name)}</span>
+                        </div>
+                      </td>
+                      ${row.shifts.map((sh, idx) => {
+                        const dIso = week.dates[idx];
+                        const hasVac = getStoreVacations().some(v => v.employeeId === emp.id && v.status === 'approved' && v.startDate <= dIso && v.endDate >= dIso);
+                        const isLibre = String(sh).toUpperCase() === 'LIBRE';
+                        const conflict = hasVac && sh !== '-' && !isLibre;
+                        const cellBgStyle = (isMe && !conflict && dIso !== todayIso && !isLibre) ? `style="background-color: ${empTint};"` : '';
+                        return `<td ${isManager() ? `data-edit-shift="${emp.id}|${idx}"` : ''} ${cellBgStyle} class="px-2 py-2.5 text-center border-x ${isManager() ? 'cursor-pointer hover:ring-2 hover:ring-inset hover:ring-[#E30613]' : ''} ${conflict ? 'bg-red-100 text-red-900 font-black' : dIso === todayIso ? 'neon-today font-black' : isLibre ? 'bg-emerald-50 text-emerald-700 font-bold' : 'font-semibold'}"><div>${formatShiftCellHtml(sh)}</div>${conflict ? '<div class="text-[9px] text-[#B8000B] font-black">⚠️ Vacaciones</div>' : ''}</td>`;
+                      }).join('')}
+                      <td class="px-3 py-3 text-center font-black" ${isMe ? `style="background-color: ${empTint};"` : ''}>${escapeHtml(row.hours || '-')}</td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="no-print bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-3">
+              <h3 class="text-sm font-black">🔄 Cambios de día</h3>
+              ${!isManager() ? `
+                <form id="form-day-swap" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <select id="swap-to-emp" class="rounded-xl border border-gray-300 px-3 py-2 text-xs font-bold">${emps.filter(e => !e.isManager && e.id !== session.employeeId).map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select>
+                  <input id="swap-from-date" type="date" value="${todayIso}" required class="rounded-xl border border-gray-300 px-3 py-2 text-xs font-bold" />
+                  <input id="swap-to-date" type="date" value="${toIso(tomorrowDate())}" required class="rounded-xl border border-gray-300 px-3 py-2 text-xs font-bold" />
+                  <button type="submit" class="rounded-xl bg-gray-900 text-white px-3 py-2 text-xs font-extrabold">Solicitar cambio</button>
+                </form>` : ''}
+              <div class="space-y-2">
+                ${swaps.length ? swaps.map(s => {
+                  const statusBadge = {
+                    waiting_peer: '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">Esperando compañero</span>',
+                    waiting_manager: '<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-black">Esperando encargado</span>',
+                    approved: '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Aprobado</span>',
+                    rejected: '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-black">Rechazado</span>'
+                  }[s.status] || '';
+                  return `<div class="border border-gray-200 bg-gray-50 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <strong>${escapeHtml(getEmp(s.fromEmpId)?.name || '—')}</strong> cambia <strong>${escapeHtml(s.fromDate)}</strong> por <strong>${escapeHtml(s.toDate)}</strong> con <strong>${escapeHtml(getEmp(s.toEmpId)?.name || '—')}</strong>
+                      <div class="mt-1">${statusBadge}</div>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      ${!isManager() && s.toEmpId === session.employeeId && s.status === 'waiting_peer' ? `<button type="button" data-swap-peer-app="${s.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">✓ Aceptar cambio</button><button type="button" data-swap-rej="${s.id}" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-[#B8000B] font-bold">✕</button>` : ''}
+                      ${isManager() && s.status === 'waiting_manager' ? `<button type="button" data-swap-app="${s.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">✓ Aprobar</button><button type="button" data-swap-rej="${s.id}" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-[#B8000B] font-bold">✕</button>` : ''}
+                      ${isManager() ? `<button type="button" data-swap-del="${s.id}" class="px-2.5 py-1.5 rounded-lg bg-gray-200 hover:bg-red-100 text-gray-700 hover:text-[#B8000B] font-bold" title="Eliminar cambio">🗑️</button>` : ''}
+                    </div>
+                  </div>`;
+                }).join('') : '<div class="text-xs text-gray-400">Sin solicitudes de cambio de día.</div>'}
+              </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-black">Foto del cuadrante (${escapeHtml(week.label)})</h3>
+                <div class="no-print flex flex-wrap gap-2">
+                  ${week.imageUrl ? `<button type="button" id="btn-zoom-out" class="w-8 h-8 rounded-lg bg-gray-100 font-black">−</button><span id="zoom-label" class="text-xs font-mono font-bold self-center">${Math.round(scheduleZoom * 100)}%</span><button type="button" id="btn-zoom-in" class="w-8 h-8 rounded-lg bg-gray-100 font-black">+</button>` : ''}
+                  ${isManager() ? `
+                    <button type="button" id="btn-ai-interpret" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">✨ Interpretar con IA</button>
+                    <label class="px-3 py-1.5 rounded-xl bg-[#E30613] text-white text-xs font-extrabold cursor-pointer">Subir foto<input id="input-week-photo" type="file" accept="image/*" class="hidden" /></label>
+                  ` : ''}
+                </div>
+              </div>
+              ${week.imageUrl ? `<div class="overflow-auto max-h-[60vh] rounded-2xl border p-2"><img id="week-photo-img" src="${week.imageUrl}" style="width:${scheduleZoom * 100}%; max-width:none;" /></div>` : `<div class="rounded-2xl border border-dashed border-gray-300 p-6 text-center text-xs text-gray-500">Sin foto subida.</div>`}
+            </div>
+          </div>`;
+
+        document.querySelectorAll('[data-week-id]').forEach(b => b.addEventListener('click', () => { selectedWeekId = b.dataset.weekId; scheduleZoom = 1; renderSchedules(container); }));
+        document.getElementById('btn-print-week')?.addEventListener('click', () => window.print());
+        document.getElementById('btn-copy-prev-week')?.addEventListener('click', () => {
+          const curIdx = weeks.findIndex(w => w.id === week.id);
+          if (curIdx <= 0) { showToast('No hay semana anterior para copiar', 'warning'); return; }
+          week.rows = JSON.parse(JSON.stringify(weeks[curIdx - 1].rows || {}));
+          safeSaveData(); renderSchedules(container); showToast('Semana anterior copiada');
+        });
+        document.getElementById('btn-clear-week')?.addEventListener('click', () => {
+          openModal({
+            title: 'Borrar horario semanal',
+            bodyHtml: `<p class="text-sm">¿Borrar todos los turnos de <strong>${escapeHtml(week.label)}</strong>?</p>`,
+            buttons: [
+              { text: 'Cancelar' },
+              { text: 'Borrar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#B8000B] text-white', onClick: () => { week.rows = {}; safeSaveData(); renderSchedules(container); showToast('Horario borrado', 'info'); } }
+            ]
+          });
+        });
+        document.getElementById('btn-ai-interpret')?.addEventListener('click', () => openAiScheduleModal(container));
+        document.querySelectorAll('[data-edit-shift]').forEach(cell => cell.addEventListener('click', () => {
+          const [empId, idxStr] = cell.dataset.editShift.split('|');
+          const idx = parseInt(idxStr, 10);
+          const dIso = week.dates[idx];
+          const hasVac = getStoreVacations().some(v => v.employeeId === empId && v.status === 'approved' && v.startDate <= dIso && v.endDate >= dIso);
+          if (!week.rows[empId]) week.rows[empId] = { shifts: Array(7).fill('-'), hours: '-' };
+          openModal({
+            title: `Editar turno · ${getEmp(empId)?.name || ''}`,
+            bodyHtml: `<div class="space-y-2.5"><input id="modal-shift-input" type="text" value="${escapeHtml(week.rows[empId].shifts[idx] || '-')}" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold" />${hasVac ? `<label class="flex items-center gap-2 text-xs font-bold text-[#B8000B] bg-red-50 p-2.5 rounded-xl"><input id="modal-allow-vac" type="checkbox" /> Permitir igualmente el conflicto con vacaciones</label>` : ''}</div>`,
+            buttons: [
+              { text: 'Cancelar' },
+              { text: 'Guardar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', close: false, onClick: () => {
+                const val = document.getElementById('modal-shift-input').value.trim() || '-';
+                if (hasVac && val !== '-' && val.toUpperCase() !== 'LIBRE' && !document.getElementById('modal-allow-vac')?.checked) {
+                  showToast('Marca la casilla para permitir el conflicto con vacaciones', 'warning');
+                  return;
+                }
+                week.rows[empId].shifts[idx] = val;
+                safeSaveData(); closeModal(); renderSchedules(container);
+              }}
+            ]
+          });
+        }));
+        document.getElementById('form-day-swap')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const toEmpId = document.getElementById('swap-to-emp').value;
+          const fromDate = document.getElementById('swap-from-date').value;
+          const toDate = document.getElementById('swap-to-date').value;
+          if (!toEmpId || !fromDate || !toDate) return;
+          if (!Array.isArray(data.shiftSwaps)) data.shiftSwaps = [];
+          data.shiftSwaps.push({ id: uid(), storeId: currentStoreId(), fromEmpId: session.employeeId, toEmpId, fromDate, toDate, status: 'waiting_peer', createdAt: Date.now() });
+          safeSaveData(); renderSchedules(container); showToast('Solicitud enviada a tu compañero/a');
+        });
+        document.querySelectorAll('[data-swap-peer-app]').forEach(b => b.addEventListener('click', () => {
+          const s = (data.shiftSwaps || []).find(x => x.id === b.dataset.swapPeerApp);
+          if (s) { s.status = 'waiting_manager'; safeSaveData(); renderSchedules(container); showToast('Aceptado. Pendiente del Encargado.'); }
+        }));
+        document.querySelectorAll('[data-swap-app]').forEach(b => b.addEventListener('click', () => {
+          const s = (data.shiftSwaps || []).find(x => x.id === b.dataset.swapApp);
+          if (!s) return;
+          const shA = findShiftForDate(s.fromEmpId, s.fromDate)?.shift || '-';
+          const shB = findShiftForDate(s.toEmpId, s.toDate)?.shift || '-';
+          setShiftForDate(s.fromEmpId, s.fromDate, shB);
+          setShiftForDate(s.toEmpId, s.toDate, shA);
+          s.status = 'approved';
+          safeSaveData(); renderSchedules(container); showToast('Cambio aprobado y aplicado');
+        }));
+        document.querySelectorAll('[data-swap-rej]').forEach(b => b.addEventListener('click', () => {
+          const s = (data.shiftSwaps || []).find(x => x.id === b.dataset.swapRej);
+          if (s) { s.status = 'rejected'; safeSaveData(); renderSchedules(container); showToast('Cambio rechazado', 'info'); }
+        }));
+        document.querySelectorAll('[data-swap-del]').forEach(b => b.addEventListener('click', () => {
+          const id = b.dataset.swapDel;
+          openModal({
+            title: 'Eliminar cambio de día',
+            bodyHtml: '<p class="text-sm">¿Seguro que quieres eliminar este registro de cambio de día?</p>',
+            buttons: [
+              { text: 'Cancelar' },
+              { text: 'Eliminar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#B8000B] text-white', onClick: () => { data.shiftSwaps = (data.shiftSwaps || []).filter(x => x.id !== id); safeSaveData(); renderSchedules(container); showToast('Cambio eliminado', 'info'); } }
+            ]
+          });
+        }));
+        document.getElementById('input-week-photo')?.addEventListener('change', async (e) => {
+          const f = e.target.files?.[0]; if (!f) return;
+          try {
+            week.imageUrl = await compressImageFile(f, 1200, 0.75);
+            safeSaveData(); renderSchedules(container); showToast('Foto comprimida y guardada');
+          } catch (err) {
+            showToast('Error al procesar la imagen', 'error');
+          }
+        });
+        const updZoom = () => { const img = document.getElementById('week-photo-img'); const lbl = document.getElementById('zoom-label'); if (img) img.style.width = `${scheduleZoom * 100}%`; if (lbl) lbl.textContent = `${Math.round(scheduleZoom * 100)}%`; };
+        document.getElementById('btn-zoom-in')?.addEventListener('click', () => { scheduleZoom = Math.min(3, scheduleZoom + 0.25); updZoom(); });
+        document.getElementById('btn-zoom-out')?.addEventListener('click', () => { scheduleZoom = Math.max(0.5, scheduleZoom - 0.25); updZoom(); });
+      }
+
+      // ---------- EQUIPO ----------
+      function renderTeam(container) {
+        const storeId = currentStoreId();
+        const s = getStore(storeId);
+        const emps = getStoreEmployees(true);
+        const company = getCompanyInfo(storeId);
+        const currentMgrPin = data.managerPins[storeId] || '';
+
+        container.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div class="lg:col-span-5 space-y-4">
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5">
+                <h3 class="text-sm font-black mb-3">Añadir empleado · ${escapeHtml(s.short)}</h3>
+                <form id="form-add-emp" class="space-y-3">
+                  <input id="emp-new-name" type="text" required placeholder="Nombre (Ej. CARLOS)" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold uppercase" />
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <input id="emp-new-pin" type="text" inputmode="numeric" maxlength="6" required placeholder="PIN" class="rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-mono font-bold" />
+                    <input id="emp-new-vac" type="number" min="0" max="60" value="30" required class="rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-bold" />
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    ${COLOR_PALETTE.map((c, idx) => `<label class="cursor-pointer"><input type="radio" name="emp-color" value="${c.id}" ${idx === 0 ? 'checked' : ''} class="sr-only peer" /><span class="block w-7 h-7 rounded-full border-2 border-transparent peer-checked:border-[#111827]" style="background:${c.hex}"></span></label>`).join('')}
+                  </div>
+                  <button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] text-white text-sm font-extrabold">Añadir al equipo</button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-3">
+                <h3 class="text-sm font-black">Datos de la empresa y radio GPS</h3>
+                <form id="form-company-info" class="space-y-2.5">
+                  <input id="co-name" type="text" value="${escapeHtml(company.name)}" placeholder="Nombre / Razón social" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold" />
+                  <div class="grid grid-cols-2 gap-2">
+                    <input id="co-cif" type="text" value="${escapeHtml(company.cif)}" placeholder="CIF / NIF" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                    <input id="co-phone" type="text" value="${escapeHtml(company.phone)}" placeholder="Teléfono" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                  </div>
+                  <div class="flex gap-2">
+                    <input id="co-address" type="text" value="${escapeHtml(company.address)}" placeholder="Dirección de fichaje" class="flex-1 rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                    <button type="button" id="btn-geocode-addr" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-extrabold shrink-0">Buscar</button>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2">
+                    <input id="co-lat" type="number" step="any" value="${company.lat ?? ''}" placeholder="Latitud" class="rounded-xl border border-gray-300 px-3 py-2 text-xs font-mono" />
+                    <input id="co-lng" type="number" step="any" value="${company.lng ?? ''}" placeholder="Longitud" class="rounded-xl border border-gray-300 px-3 py-2 text-xs font-mono" />
+                    <input id="co-radius" type="number" min="10" max="5000" step="10" value="${escapeHtml(company.radiusMeters)}" placeholder="Radio (m)" title="Radio en metros" class="rounded-xl border border-gray-300 px-3 py-2 text-xs font-mono font-bold" />
+                  </div>
+                  <button type="button" id="btn-use-my-gps" class="w-full py-2 rounded-xl border border-gray-300 bg-gray-50 hover:bg-gray-100 text-xs font-bold">📍 Usar mi ubicación actual</button>
+                  <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1F2937] text-white text-xs font-extrabold">Guardar datos de empresa</button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-sm font-black">PIN de Encargado</h3>
+                  <button type="button" id="btn-toggle-mgr-pin" class="px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-bold">${mgrPinExpanded ? 'Ocultar' : 'Mostrar / Editar'}</button>
+                </div>
+                <form id="form-mgr-pin" class="${mgrPinExpanded ? 'flex' : 'hidden'} items-center gap-2 mt-3">
+                  <input id="mgr-new-pin" type="password" inputmode="numeric" maxlength="6" value="${escapeHtml(currentMgrPin)}" required class="flex-1 rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-mono font-bold tracking-widest" />
+                  <button type="button" id="btn-eye-mgr-pin" class="px-3 py-2.5 rounded-xl bg-gray-100 text-xs font-bold">👁️</button>
+                  <button type="submit" class="px-4 py-2.5 rounded-xl bg-[#1F2937] text-white text-xs font-extrabold">Guardar</button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-3">
+                <h3 class="text-sm font-black text-[#1F2937]">Copia de seguridad</h3>
+                <div class="flex gap-2">
+                  <button type="button" id="btn-backup-export" class="flex-1 px-3.5 py-2.5 rounded-xl bg-gray-900 text-white text-xs font-extrabold">Exportar JSON</button>
+                  <label class="flex-1 text-center px-3.5 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-800 text-xs font-extrabold cursor-pointer">Importar JSON<input id="input-backup-import" type="file" accept=".json,application/json" class="hidden" /></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-3">
+              <h3 class="text-sm font-black">Equipo de ${escapeHtml(s.short)} (${emps.length})</h3>
+              <div class="divide-y divide-gray-100">
+                ${emps.map(e => `<div class="py-3 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-black text-sm" style="background:${getColorHex(e.colorId)}">${escapeHtml(e.name.charAt(0))}</div>
+                    <div>
+                      <div class="text-sm font-black">${escapeHtml(e.name)}</div>
+                      <div class="text-[11px] text-gray-500">PIN: ${e.isManager ? '••••' : `<span class="font-mono font-bold">${escapeHtml(e.pin)}</span>`}</div>
+                    </div>
+                  </div>
+                  ${!e.isManager ? `<div class="flex items-center gap-1.5"><button type="button" data-edit-emp="${e.id}" class="px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold">Editar</button><button type="button" data-del-emp="${e.id}" class="px-3 py-1.5 rounded-xl bg-red-50 text-[#B8000B] text-xs font-bold">Borrar</button></div>` : ''}
+                </div>`).join('')}
+              </div>
+            </div>
+          </div>`;
+
+        document.getElementById('form-add-emp')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('emp-new-name').value.trim().toUpperCase();
+          const pin = document.getElementById('emp-new-pin').value.trim();
+          const vacationDaysTotal = parseInt(document.getElementById('emp-new-vac').value, 10) || 30;
+          const colorId = document.querySelector('input[name="emp-color"]:checked')?.value || 'sky';
+          data.employees.push({ id: uid(), storeId, name, pin, colorId, vacationDaysTotal, isManager: false });
+          safeSaveData(); populateLoginSelects(); renderTeam(container); showToast(`${name} añadido`);
+        });
+
+        document.getElementById('btn-geocode-addr')?.addEventListener('click', async () => {
+          const addr = document.getElementById('co-address').value.trim();
+          if (!addr) { showToast('Escribe una dirección', 'warning'); return; }
+          try {
+            const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(addr)}`);
+            const arr = await r.json();
+            if (arr?.[0]) {
+              document.getElementById('co-lat').value = arr[0].lat;
+              document.getElementById('co-lng').value = arr[0].lon;
+              showToast('Coordenadas encontradas');
+            } else {
+              showToast('No se encontraron coordenadas para esa dirección', 'warning');
+            }
+          } catch (e) {
+            showToast('Error al buscar coordenadas', 'error');
+          }
+        });
+
+        document.getElementById('btn-use-my-gps')?.addEventListener('click', async () => {
+          const pos = await getCurrentPositionPromise();
+          if (!pos) { showToast('No se pudo obtener tu ubicación GPS', 'warning'); return; }
+          document.getElementById('co-lat').value = pos.lat.toFixed(6);
+          document.getElementById('co-lng').value = pos.lng.toFixed(6);
+          showToast('Ubicación actual cargada');
+        });
+
+        document.getElementById('form-company-info')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const latVal = parseFloat(document.getElementById('co-lat').value);
+          const lngVal = parseFloat(document.getElementById('co-lng').value);
+          const radVal = parseInt(document.getElementById('co-radius').value, 10);
+          data.companyInfo[storeId] = {
+            name: document.getElementById('co-name').value.trim() || s.name,
+            cif: document.getElementById('co-cif').value.trim(),
+            address: document.getElementById('co-address').value.trim(),
+            phone: document.getElementById('co-phone').value.trim(),
+            lat: Number.isFinite(latVal) ? latVal : null,
+            lng: Number.isFinite(lngVal) ? lngVal : null,
+            radiusMeters: Number.isFinite(radVal) && radVal >= 10 ? radVal : DEFAULT_GEOFENCE_RADIUS_METERS
+          };
+          safeSaveData();
+          showToast('Datos de empresa y radio guardados');
+        });
+
+        document.getElementById('btn-toggle-mgr-pin')?.addEventListener('click', () => {
+          mgrPinExpanded = !mgrPinExpanded;
+          renderTeam(container);
+        });
+
+        document.getElementById('btn-eye-mgr-pin')?.addEventListener('click', () => {
+          const inp = document.getElementById('mgr-new-pin');
+          if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+        });
+
+        document.getElementById('form-mgr-pin')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const newPin = document.getElementById('mgr-new-pin').value.trim();
+          if (!newPin) return;
+          data.managerPins[storeId] = newPin;
+          const mgrEmp = getManagerEmp();
+          if (mgrEmp) mgrEmp.pin = newPin;
+          mgrPinExpanded = false;
+          safeSaveData();
+          renderTeam(container);
+          showToast('PIN de encargado actualizado');
+        });
+
+        document.querySelectorAll('[data-edit-emp]').forEach(btn => btn.addEventListener('click', () => {
+          const emp = data.employees.find(x => x.id === btn.dataset.editEmp && !x.isManager);
+          if (!emp) return;
+          openModal({
+            title: `Editar empleado · ${emp.name}`,
+            bodyHtml: `<div class="space-y-3">
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Nombre</label>
+                <input id="ee-name" type="text" value="${escapeHtml(emp.name)}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold uppercase" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">PIN</label>
+                  <input id="ee-pin" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(emp.pin || '')}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm font-mono font-bold tracking-widest" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Días vacaciones</label>
+                  <input id="ee-vac" type="number" min="0" max="60" value="${escapeHtml(emp.vacationDaysTotal ?? 30)}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold" />
+                </div>
+              </div>
+            </div>`,
+            buttons: [
+              { text: 'Cancelar' },
+              {
+                text: 'Guardar',
+                className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] hover:bg-[#B8000B] text-white',
+                onClick: () => {
+                  const newName = document.getElementById('ee-name').value.trim().toUpperCase();
+                  const newPin = document.getElementById('ee-pin').value.trim();
+                  const newVac = parseInt(document.getElementById('ee-vac').value, 10);
+                  if (!newName || !newPin) { showToast('Nombre y PIN son obligatorios', 'warning'); return; }
+                  emp.name = newName;
+                  emp.pin = newPin;
+                  if (Number.isFinite(newVac)) emp.vacationDaysTotal = newVac;
+                  safeSaveData(); populateLoginSelects(); renderTeam(container); showToast(`${emp.name} actualizado`);
+                }
+              }
+            ]
+          });
+        }));
+
+        document.querySelectorAll('[data-del-emp]').forEach(btn => btn.addEventListener('click', () => {
+          data.employees = data.employees.filter(x => x.id !== btn.dataset.delEmp);
+          safeSaveData(); populateLoginSelects(); renderTeam(container);
+        }));
+
+        document.getElementById('btn-backup-export')?.addEventListener('click', () => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+          a.download = `suma_personal_backup_${toIso(todayDate())}.json`;
+          a.click();
+        });
+
+        document.getElementById('input-backup-import')?.addEventListener('change', (e) => {
+          const f = e.target.files?.[0]; if (!f) return;
+          const r = new FileReader();
+          r.onload = (ev) => {
+            try {
+              const p = JSON.parse(ev.target.result);
+              if (p && Array.isArray(p.employees) && p.managerPins && p.schedules) {
+                data = normalizeDataShape(p);
+                safeSaveData(); populateLoginSelects(); renderAll(); showToast('Copia de seguridad restaurada');
+              } else {
+                showToast('JSON no válido', 'error');
+              }
+            } catch (err) {
+              showToast('JSON no válido', 'error');
+            }
+          };
+          r.readAsText(f);
+        });
+      }
+
+      // ---------- SUPERADMINISTRADOR (OCULTO: 5 CLICS EN LOGO) ----------
+      function renderSuperAdmin(container) {
+        const todayIso = toIso(todayDate());
+        const findShiftAnyStore = (storeId, empId, isoDate) => {
+          const weeks = data.schedules?.[storeId] || [];
+          for (const w of weeks) {
+            const idx = (w.dates || []).indexOf(isoDate);
+            if (idx !== -1 && w.rows?.[empId]) return w.rows[empId].shifts[idx] || '-';
+          }
+          return '-';
+        };
+
+        let totalOnShift = 0;
+        let totalPending = 0;
+        let totalVac = 0;
+
+        const storeCardsHtml = STORES.map(store => {
+          const emps = (data.employees || []).filter(e => e.storeId === store.id);
+          const logsToday = (data.clockLogs || []).filter(c => c.storeId === store.id && c.date === todayIso);
+          const vacsToday = (data.vacations || []).filter(v => v.storeId === store.id && v.startDate <= todayIso && v.endDate >= todayIso && v.status !== 'rejected');
+
+          const onShift = [];
+          const pending = [];
+          const onVac = [];
+
+          emps.forEach(emp => {
+            if (vacsToday.some(v => v.employeeId === emp.id)) {
+              onVac.push({ emp });
+              return;
+            }
+            const empLogs = logsToday.filter(c => c.employeeId === emp.id).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+            const last = empLogs[empLogs.length - 1];
+            const shift = findShiftAnyStore(store.id, emp.id, todayIso);
+            if (last && last.type === 'in') {
+              onShift.push({ emp, since: last.time, shift });
+            } else if (shift && shift !== '-' && String(shift).toUpperCase() !== 'LIBRE') {
+              pending.push({ emp, shift });
+            }
+          });
+
+          totalOnShift += onShift.length;
+          totalPending += pending.length;
+          totalVac += onVac.length;
+
+          return `
+            <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="text-base font-black text-[#1F2937]">${escapeHtml(store.name)}</h4>
+                  <p class="text-[11px] font-semibold text-gray-500">${emps.length} personas en plantilla</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">${onShift.length} ahora</span>
+              </div>
+
+              <div class="space-y-2">
+                <div class="text-[11px] font-black uppercase tracking-wider text-emerald-700">🟢 Trabajando ahora (${onShift.length})</div>
+                ${onShift.length ? onShift.map(item => `
+                  <div class="flex items-center justify-between gap-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-3 py-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${getColorHex(item.emp.colorId)}"></span>
+                      <span class="text-xs font-black text-emerald-950 truncate">${escapeHtml(item.emp.name)}</span>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-[11px] font-mono font-black text-emerald-800">desde ${escapeHtml(item.since)}</div>
+                      ${item.shift && item.shift !== '-' ? `<div class="text-[10px] text-emerald-700">${escapeHtml(item.shift)}</div>` : ''}
+                    </div>
+                  </div>`).join('') : '<div class="text-xs text-gray-400 italic px-1">Nadie ha fichado entrada aún.</div>'}
+              </div>
+
+              <div class="space-y-1.5 pt-2 border-t border-gray-100">
+                <div class="text-[11px] font-black uppercase tracking-wider text-amber-700">🟡 Pendientes de fichar (${pending.length})</div>
+                ${pending.length ? pending.map(item => `
+                  <div class="flex items-center justify-between gap-2 text-xs px-1">
+                    <span class="font-bold text-gray-700 truncate">${escapeHtml(item.emp.name)}</span>
+                    <span class="text-[11px] font-mono text-gray-500 shrink-0">${escapeHtml(item.shift)}</span>
+                  </div>`).join('') : '<div class="text-xs text-gray-400 italic px-1">Todos al día.</div>'}
+              </div>
+
+              <div class="space-y-1 pt-2 border-t border-gray-100">
+                <div class="text-[11px] font-black uppercase tracking-wider text-blue-700">🔵 De vacaciones (${onVac.length})</div>
+                <div class="text-xs font-semibold text-gray-700 px-1">${onVac.length ? onVac.map(x => escapeHtml(x.emp.name)).join(', ') : '<span class="text-gray-400 italic font-normal">Ninguno</span>'}</div>
+              </div>
+            </div>`;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="space-y-5">
+            <div class="bg-[#1F2937] text-white rounded-3xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-md">
+              <div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EAFF00] text-[#111827] text-[10px] font-black uppercase tracking-wider mb-1.5">👁️ Panel Superadministrador</span>
+                <h3 class="text-lg sm:text-xl font-black">Control en vivo · Todas las tiendas</h3>
+                <p class="text-xs text-gray-300 mt-0.5">Actualizado hoy ${DAYS_FULL[todayDate().getDay()]} ${todayDate().getDate()} de ${MONTHS_FULL[todayDate().getMonth()]}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btn-sa-refresh" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold text-white transition">🔄 Actualizar</button>
+                <button type="button" id="btn-sa-hide" class="px-3.5 py-2 rounded-xl bg-[#E30613] hover:bg-[#B8000B] text-xs font-extrabold text-white transition">Ocultar panel</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div class="bg-white rounded-2xl border border-emerald-200 p-4 text-center">
+                <div class="text-2xl sm:text-3xl font-black text-emerald-700">${totalOnShift}</div>
+                <div class="text-[11px] font-bold text-gray-500 uppercase mt-0.5">Trabajando</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-amber-200 p-4 text-center">
+                <div class="text-2xl sm:text-3xl font-black text-amber-600">${totalPending}</div>
+                <div class="text-[11px] font-bold text-gray-500 uppercase mt-0.5">Pendientes</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-blue-200 p-4 text-center">
+                <div class="text-2xl sm:text-3xl font-black text-blue-600">${totalVac}</div>
+                <div class="text-[11px] font-bold text-gray-500 uppercase mt-0.5">Vacaciones</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">${storeCardsHtml}</div>
+          </div>`;
+
+        document.getElementById('btn-sa-refresh')?.addEventListener('click', async () => {
+          await pullDataFromSupabase();
+          renderSuperAdmin(container);
+          showToast('Datos en vivo actualizados', 'info');
+        });
+        document.getElementById('btn-sa-hide')?.addEventListener('click', () => {
+          superAdminUnlocked = false;
+          activeTab = 'clock';
+          renderAll();
+          showToast('Panel Superadministrador ocultado', 'info');
+        });
+      }
+
+      // ---------- NAVEGACIÓN & AVISOS ----------
+      function renderNav() {
+        const pendingVacs = getStoreVacations().filter(v => v.status === 'pending').length;
+        const pendingTasks = getStoreTasks().filter(t => !t.done && (isManager() || t.assignedTo === 'all' || t.assignedTo === session.employeeId)).length;
+        const items = isManager()
+          ? [
+              { id: 'clock', label: 'Fichaje', icon: '⏱️' },
+              { id: 'hours', label: 'Horas', icon: '🕒' },
+              { id: 'vacations', label: 'Vacaciones', icon: '📅', badge: pendingVacs },
+              { id: 'schedules', label: 'Horarios', icon: '🗓️' },
+              { id: 'tasks', label: 'Tareas', icon: '✅', badge: pendingTasks },
+              { id: 'team', label: 'Equipo', icon: '👥' },
+              ...(superAdminUnlocked ? [{ id: 'superadmin', label: 'Superadmin', icon: '👁️' }] : [])
+            ]
+          : [
+              { id: 'clock', label: 'Fichaje', icon: '⏱️' },
+              { id: 'tasks', label: 'Tareas', icon: '✅', badge: pendingTasks },
+              { id: 'schedules', label: 'Horarios', icon: '🗓️' },
+              { id: 'hours', label: 'Horas', icon: '🕒' },
+              { id: 'vacations', label: 'Vacaciones', icon: '📅' }
+            ];
+        const activeItem = items.find(i => i.id === activeTab) || items[0];
+        document.getElementById('header-page-title').textContent = activeItem.label;
+        document.getElementById('desktop-nav').innerHTML = items.map(it => `<button type="button" data-nav-tab="${it.id}" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold ${activeTab === it.id ? 'bg-[#E30613] text-white' : 'text-gray-700 hover:bg-gray-100'}"><span class="flex items-center gap-2.5"><span>${it.icon}</span><span>${it.label}</span></span>${it.badge ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === it.id ? 'bg-white text-[#E30613]' : 'bg-red-100 text-[#B8000B]'}">${it.badge}</span>` : ''}</button>`).join('');
+        document.getElementById('mobile-nav').innerHTML = items.map(it => `<button type="button" data-nav-tab="${it.id}" class="relative flex flex-col items-center justify-center flex-1 py-1.5 px-1 rounded-xl ${activeTab === it.id ? 'text-[#E30613]' : 'text-gray-500'}"><span class="text-lg leading-none mb-0.5">${it.icon}</span><span class="text-[10px] font-extrabold truncate">${it.label}</span>${it.badge ? `<span class="absolute top-0.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-[#E30613] text-white text-[9px] font-black flex items-center justify-center">${it.badge}</span>` : ''}</button>`).join('');
+        document.querySelectorAll('[data-nav-tab]').forEach(btn => btn.addEventListener('click', () => { activeTab = btn.dataset.navTab; renderAll(); }));
+      }
+
+      function renderAll() {
+        if (!session) return;
+        const s = getStore(currentStoreId());
+        document.getElementById('sidebar-store-label').textContent = s.name;
+        document.getElementById('header-store-badge').textContent = s.name;
+        const td = todayDate();
+        document.getElementById('header-date-label').textContent = `${DAYS_FULL[td.getDay()]} ${td.getDate()} de ${MONTHS_FULL[td.getMonth()]} ${td.getFullYear()}`;
+        document.getElementById('sidebar-user-name').textContent = session.name;
+        document.getElementById('sidebar-avatar').textContent = session.name.charAt(0).toUpperCase();
+        document.getElementById('sidebar-role-badge').textContent = isManager() ? `Encargado · ${s.short}` : `Empleado · ${s.short}`;
+        renderNav();
+        const c = document.getElementById('tab-content');
+        if (activeTab === 'clock') renderClock(c);
+        else if (activeTab === 'tasks') renderTasks(c);
+        else if (activeTab === 'schedules') renderSchedules(c);
+        else if (activeTab === 'hours') renderHours(c);
+        else if (activeTab === 'vacations') renderVacations(c);
+        else if (activeTab === 'team' && isManager()) renderTeam(c);
+        else if (activeTab === 'superadmin' && isManager() && superAdminUnlocked) renderSuperAdmin(c);
+      }
+
+      function enterApp() { document.getElementById('login-view').classList.add('hidden'); document.getElementById('main-view').classList.remove('hidden'); renderAll(); }
+      function logout() { safeClearSession(); session = null; superAdminUnlocked = false; roleSwitcherTabs?.classList.add('hidden'); tabRoleEmp.click(); document.getElementById('main-view').classList.add('hidden'); document.getElementById('login-view').classList.remove('hidden'); populateLoginSelects(); }
+      setInterval(() => {
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+        const el = document.getElementById('live-clock-display');
+        if (el) el.textContent = `${hhmm}:${String(now.getSeconds()).padStart(2,'0')}`;
+        if (session) {
+          const shiftText = findShiftForDate(session.employeeId, toIso(todayDate()))?.shift || '';
+          const matches = [...shiftText.matchAll(/\b(\d{1,2}:\d{2})\b/g)].map(m => m[1].padStart(5, '0'));
+          if (matches.includes(hhmm)) {
+            const key = `${toIso(todayDate())}_${hhmm}`;
+            if (lastNotifiedShiftKey !== key) {
+              lastNotifiedShiftKey = key;
+              notifyUser('Hora de fichar', `Ha llegado la hora ${hhmm} de tu turno de hoy.`);
+            }
+          }
+        }
+      }, 1000);
+
+      populateLoginSelects();
+      pullDataFromSupabase();
+      subscribeSupabaseRealtime();
+      const saved = safeLoadSession();
+      if (saved && saved.storeId && data.managerPins[saved.storeId]) {
+        if (saved.role === 'manager') { session = saved; activeTab = 'clock'; selectedWeekId = getAutoWeekId(); enterApp(); }
+        else {
+          const emp = data.employees.find(e => e.id === saved.employeeId && e.storeId === saved.storeId && !e.isManager);
+          if (emp) { session = saved; activeTab = 'clock'; selectedWeekId = getAutoWeekId(); enterApp(); }
+          else safeClearSession();
+        }
+      }
+    });
+  </script>
+</body>
+</html>
