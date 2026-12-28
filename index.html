@@ -247,6 +247,8 @@
         : null;
       let isApplyingRemote = false;
       let supabasePushTimer = null;
+      let isClockSaving = false;
+      const pendingClockIds = new Set();
 
       const STORAGE_DATA_KEY = 'suma_control_personal_data_clean_v1';
       const STORAGE_SESSION_KEY = 'suma_control_personal_session_clean_v1';
@@ -309,6 +311,54 @@
       const tomorrowDate = () => { const t = todayDate(); t.setDate(t.getDate() + 1); return t; };
       const nowTimeStr = () => { const n = new Date(); return `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`; };
       const normalizeName = (str) => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+
+      function logTimestampMs(log) {
+        if (!log) return 0;
+        if (typeof log.ts === 'number' && !isNaN(log.ts)) return log.ts;
+        const d = new Date(`${log.date || '1970-01-01'}T${(log.time || '00:00').slice(0, 5)}:00`);
+        return isNaN(d.getTime()) ? 0 : d.getTime();
+      }
+
+      function sortLogsChronologically(logs) {
+        return [...(logs || [])].sort((a, b) => {
+          const diff = logTimestampMs(a) - logTimestampMs(b);
+          if (diff !== 0) return diff;
+          return String(a.id || '').localeCompare(String(b.id || ''));
+        });
+      }
+
+      function getEmployeeClockState(empId, storeId = currentStoreId(), logsSource = null) {
+        const logs = sortLogsChronologically((logsSource || data.clockLogs || []).filter(c => c.storeId === storeId && c.employeeId === empId));
+        const lastLog = logs[logs.length - 1] || null;
+        let openInLog = null;
+        for (const l of logs) {
+          if (l.type === 'in') openInLog = l;
+          else if (l.type === 'out') openInLog = null;
+        }
+        const isOpenShift = !!openInLog || (lastLog?.type === 'in');
+        return {
+          lastLog,
+          openInLog,
+          isOpenShift,
+          nextType: isOpenShift ? 'out' : 'in'
+        };
+      }
+
+      function mergeClockLogsById(localLogs, remoteLogs, deletedLogs = []) {
+        const deletedIds = new Set((deletedLogs || []).map(d => d?.originalLog?.id).filter(Boolean));
+        const byId = new Map();
+        for (const l of (remoteLogs || [])) {
+          if (l?.id && !deletedIds.has(l.id)) byId.set(l.id, l);
+        }
+        for (const l of (localLogs || [])) {
+          if (!l?.id || deletedIds.has(l.id)) continue;
+          const existing = byId.get(l.id);
+          if (!existing || pendingClockIds.has(l.id) || logTimestampMs(l) >= logTimestampMs(existing)) {
+            byId.set(l.id, l);
+          }
+        }
+        return [...byId.values()].sort((a, b) => logTimestampMs(b) - logTimestampMs(a));
+      }
 
       function formatRequestedAt(ts) {
         if (!ts) return '—';
@@ -497,21 +547,38 @@
         return createCleanData();
       }
 
-      function safeSaveData() {
+      function safeSaveData({ immediate = false } = {}) {
         try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
         if (supabaseClient && !isApplyingRemote) {
           setSyncStatus('saving');
           clearTimeout(supabasePushTimer);
-          supabasePushTimer = setTimeout(() => { pushDataToSupabase(); }, 320);
+          if (immediate) {
+            pushDataToSupabase();
+          } else {
+            supabasePushTimer = setTimeout(() => { pushDataToSupabase(); }, 320);
+          }
         }
       }
 
       async function pushDataToSupabase() {
         if (!supabaseClient) return;
+        clearTimeout(supabasePushTimer);
         setSyncStatus('saving');
+        const sentClockIds = [...pendingClockIds];
         try {
-          const { error } = await supabaseClient.from(SUPABASE_TABLE).upsert({ id: SUPABASE_ROW_ID, data, updated_at: new Date().toISOString() });
-          setSyncStatus(error ? 'offline' : 'synced');
+          let payloadData = data;
+          const { data: latestRow } = await supabaseClient.from(SUPABASE_TABLE).select('data').eq('id', SUPABASE_ROW_ID).maybeSingle();
+          if (latestRow?.data && Array.isArray(latestRow.data.clockLogs)) {
+            const mergedDeleted = [...(data.deletedClockLogs || [])];
+            const mergedClockLogs = mergeClockLogsById(data.clockLogs || [], latestRow.data.clockLogs, mergedDeleted);
+            payloadData = { ...data, clockLogs: mergedClockLogs, deletedClockLogs: mergedDeleted };
+            data = payloadData;
+            try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
+          }
+          const { error } = await supabaseClient.from(SUPABASE_TABLE).upsert({ id: SUPABASE_ROW_ID, data: payloadData, updated_at: new Date().toISOString() });
+          if (error) { setSyncStatus('offline'); return; }
+          sentClockIds.forEach(id => pendingClockIds.delete(id));
+          setSyncStatus('synced');
         } catch (e) {
           setSyncStatus('offline');
         }
@@ -534,28 +601,40 @@
         }
       }
 
+      function applyRemoteSnapshot(remoteRaw, { allowClockRefresh = true } = {}) {
+        const prevData = data;
+        const normalizedRemote = normalizeDataShape(remoteRaw);
+        const mergedDeleted = [...new Map([...(data.deletedClockLogs || []), ...(normalizedRemote.deletedClockLogs || [])].map(x => [x?.originalLog?.id || JSON.stringify(x), x])).values()];
+        const mergedClockLogs = mergeClockLogsById(data.clockLogs || [], normalizedRemote.clockLogs || [], mergedDeleted);
+
+        isApplyingRemote = true;
+        try {
+          data = {
+            ...normalizedRemote,
+            clockLogs: mergedClockLogs,
+            deletedClockLogs: mergedDeleted
+          };
+          const changed = recalculatePendingPersonalAbsences(currentStoreId(), { silent: true });
+          try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
+          if (changed) safeSaveData();
+          populateLoginSelects();
+          if (session) {
+            notifyOnRemoteUpdate(prevData, data);
+            if (allowClockRefresh || activeTab !== 'clock' || !isClockSaving) renderAll();
+          }
+          setSyncStatus('synced');
+        } finally {
+          isApplyingRemote = false;
+        }
+      }
+
       async function pullDataFromSupabase() {
         if (!supabaseClient) return;
         try {
           const { data: row, error } = await supabaseClient.from(SUPABASE_TABLE).select('data').eq('id', SUPABASE_ROW_ID).maybeSingle();
           if (error) { setSyncStatus('offline'); return; }
           if (row && row.data && Array.isArray(row.data.employees)) {
-            isApplyingRemote = true;
-            try {
-              const prevData = data;
-              data = normalizeDataShape(row.data);
-              const changed = recalculatePendingPersonalAbsences(currentStoreId(), { silent: true });
-              try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
-              if (changed) pushDataToSupabase();
-              populateLoginSelects();
-              if (session) {
-                notifyOnRemoteUpdate(prevData, data);
-                renderAll();
-              }
-              setSyncStatus('synced');
-            } finally {
-              isApplyingRemote = false;
-            }
+            applyRemoteSnapshot(row.data, { allowClockRefresh: true });
           } else {
             await pushDataToSupabase();
           }
@@ -573,22 +652,7 @@
             .on('postgres_changes', { event: '*', schema: 'public', table: SUPABASE_TABLE, filter: `id=eq.${SUPABASE_ROW_ID}` }, (payload) => {
               const remoteData = payload?.new?.data;
               if (remoteData && Array.isArray(remoteData.employees)) {
-                isApplyingRemote = true;
-                try {
-                  const prevData = data;
-                  data = normalizeDataShape(remoteData);
-                  const changed = recalculatePendingPersonalAbsences(currentStoreId(), { silent: true });
-                  try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
-                  if (changed) pushDataToSupabase();
-                  populateLoginSelects();
-                  if (session) {
-                    notifyOnRemoteUpdate(prevData, data);
-                    renderAll();
-                  }
-                  setSyncStatus('synced');
-                } finally {
-                  isApplyingRemote = false;
-                }
+                applyRemoteSnapshot(remoteData, { allowClockRefresh: false });
               }
             })
             .subscribe();
@@ -957,7 +1021,7 @@
         if (!segments.length) return;
         const now = new Date();
         const nowMins = now.getHours() * 60 + now.getMinutes();
-        const myTodayLogs = getStoreClockLogs().filter(l => l.employeeId === session.employeeId && l.date === todayIso).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+        const myTodayLogs = getStoreClockLogs().filter(l => l.employeeId === session.employeeId && l.date === todayIso).sort((a, b) => logTimestampMs(a) - logTimestampMs(b));
         const inLogs = myTodayLogs.filter(l => l.type === 'in');
         const outLogs = myTodayLogs.filter(l => l.type === 'out');
         let promptInfo = null;
@@ -1302,13 +1366,13 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
 
       // ---------- FICHAJE ----------
       function computeWorkedHoursSummary(logs) {
-        const sorted = [...logs].sort((a, b) => `${a.date || ''} ${a.time || ''}`.localeCompare(`${b.date || ''} ${b.time || ''}`));
+        const sorted = sortLogsChronologically(logs);
         const openByEmp = new Map(), byEmp = new Map();
         let incompletePairs = 0;
         for (const log of sorted) {
           const empId = log.employeeId || log.employeeName || 'unknown';
           const empName = getEmp(log.employeeId)?.name || log.employeeName || '—';
-          const dt = new Date(`${log.date}T${(log.time || '00:00').slice(0, 5)}:00`);
+          const dt = new Date(logTimestampMs(log));
           if (log.type === 'in') { if (openByEmp.has(empId)) incompletePairs++; openByEmp.set(empId, { dt, date: log.date }); }
           else if (log.type === 'out') {
             const open = openByEmp.get(empId);
@@ -1331,7 +1395,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         const fmtDateEs = (iso) => { const p = String(iso || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; };
         const fmtDateLongEs = (iso) => { if (!iso) return '—'; const d = parseIso(iso); return isNaN(d.getTime()) ? fmtDateEs(iso) : `${DAYS_FULL[d.getDay()]}, ${fmtDateEs(iso)}`; };
         const todayStr = fmtDateEs(toIso(todayDate()));
-        const sorted = [...logs].sort((a, b) => `${a.date || ''} ${a.time || ''}`.localeCompare(`${b.date || ''} ${b.time || ''}`));
+        const sorted = sortLogsChronologically(logs);
         const pairs = [], openByEmp = new Map();
         for (const l of sorted) {
           const empId = l.employeeId || l.employeeName || 'unknown', empName = getEmp(l.employeeId)?.name || l.employeeName || '—';
@@ -1349,7 +1413,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         const rowsHtml = pairs.length ? pairs.map(p => {
           let durText = '—';
           if (p.inLog && p.outLog) {
-            const dIn = new Date(`${p.inLog.date}T${(p.inLog.time || '00:00').slice(0, 5)}:00`), dOut = new Date(`${p.outLog.date}T${(p.outLog.time || '00:00').slice(0, 5)}:00`);
+            const dIn = new Date(logTimestampMs(p.inLog)), dOut = new Date(logTimestampMs(p.outLog));
             const dm = Math.round((dOut.getTime() - dIn.getTime()) / 60000);
             if (dm >= 0 && dm <= 24 * 60) durText = `${Math.floor(dm / 60)}h ${String(dm % 60).padStart(2, '0')}m`;
           }
@@ -1372,15 +1436,15 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         const tmrIso = toIso(tmr);
         const todayShift = findShiftForDate(session.employeeId, todayIso)?.shift || '-';
         const tmrShift = findShiftForDate(session.employeeId, tmrIso)?.shift || '-';
-        const myTodayLogs = getStoreClockLogs().filter(c => c.employeeId === session.employeeId && c.date === todayIso).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-        const lastLog = myTodayLogs[myTodayLogs.length - 1];
-        const nextType = (!lastLog || lastLog.type === 'out') ? 'in' : 'out';
+        const empClockState = getEmployeeClockState(session.employeeId, currentStoreId());
+        const nextType = empClockState.nextType;
 
-        const filteredLogs = getStoreClockLogs()
-          .filter(c => isManager() ? true : c.employeeId === session.employeeId)
-          .filter(c => (!clockFromDate || c.date >= clockFromDate) && (!clockToDate || c.date <= clockToDate))
-          .filter(c => !isManager() || clockEmpFilter === 'all' || c.employeeId === clockEmpFilter)
-          .sort((a, b) => (`${a.date} ${a.time}`).localeCompare(`${b.date} ${b.time}`));
+        const filteredLogs = sortLogsChronologically(
+          getStoreClockLogs()
+            .filter(c => isManager() ? true : c.employeeId === session.employeeId)
+            .filter(c => (!clockFromDate || c.date >= clockFromDate) && (!clockToDate || c.date <= clockToDate))
+            .filter(c => !isManager() || clockEmpFilter === 'all' || c.employeeId === clockEmpFilter)
+        );
 
         const clockPairs = [], openPairByEmp = new Map();
         for (const log of filteredLogs) {
@@ -1388,7 +1452,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           if (log.type === 'in') { const pair = { id: log.id, empId, empName, date: log.date, inLog: log, outLog: null }; clockPairs.push(pair); openPairByEmp.set(empId, pair); }
           else if (log.type === 'out') { const open = openPairByEmp.get(empId); if (open && !open.outLog) { open.outLog = log; openPairByEmp.delete(empId); } else clockPairs.push({ id: log.id, empId, empName, date: log.date, inLog: null, outLog: log }); }
         }
-        clockPairs.sort((a, b) => `${b.date} ${b.inLog?.time || b.outLog?.time || '00:00'}`.localeCompare(`${a.date} ${a.inLog?.time || a.outLog?.time || '00:00'}`));
+        clockPairs.sort((a, b) => Math.max(logTimestampMs(b.outLog), logTimestampMs(b.inLog)) - Math.max(logTimestampMs(a.outLog), logTimestampMs(a.inLog)));
 
         let whoWorksHtml = '';
         if (isManager()) {
@@ -1396,11 +1460,12 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           const todayLogsAll = getStoreClockLogs().filter(c => c.date === todayIso);
           emps.forEach(emp => {
             if (getStoreVacations().some(v => v.employeeId === emp.id && v.startDate <= todayIso && v.endDate >= todayIso && v.status !== 'rejected')) { onVacation.push(emp.name); return; }
-            const empLogs = todayLogsAll.filter(c => c.employeeId === emp.id).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-            const last = empLogs[empLogs.length - 1];
+            const state = getEmployeeClockState(emp.id, currentStoreId());
+            const empTodayLogs = sortLogsChronologically(todayLogsAll.filter(c => c.employeeId === emp.id));
+            const lastToday = empTodayLogs[empTodayLogs.length - 1];
             const sh = findShiftForDate(emp.id, todayIso)?.shift || '-';
-            if (last && last.type === 'in') onShiftNow.push(emp.name);
-            else if (last && last.type === 'out') finishedToday.push(`${emp.name} (${sh})`);
+            if (state.isOpenShift) onShiftNow.push(state.openInLog?.date !== todayIso ? `${emp.name} (desde ${state.openInLog?.date})` : emp.name);
+            else if (lastToday && lastToday.type === 'out') finishedToday.push(`${emp.name} (${sh})`);
             else if (sh && sh !== '-' && sh.toUpperCase() !== 'LIBRE') notClockedYet.push(`${emp.name} (${sh})`);
           });
           whoWorksHtml = `
@@ -1415,16 +1480,21 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
             </div>`;
         }
 
+        const openShiftBannerHtml = empClockState.isOpenShift && empClockState.openInLog
+          ? `<div class="max-w-md mx-auto px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900">🟢 Jornada abierta desde ${escapeHtml(empClockState.openInLog.date === todayIso ? 'hoy' : empClockState.openInLog.date)} a las <span class="font-mono">${escapeHtml(empClockState.openInLog.time)}</span></div>`
+          : '';
+
         container.innerHTML = `
           <div class="space-y-5">
             <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 sm:p-6 text-center space-y-4">
               <div class="text-xs font-extrabold uppercase tracking-wider text-gray-500">${DAYS_FULL[todayDate().getDay()]} ${todayDate().getDate()} de ${MONTHS_FULL[todayDate().getMonth()]}</div>
               <div id="live-clock-display" class="text-4xl sm:text-5xl font-black font-mono tracking-tight text-[#1F2937]">${nowTimeStr()}:00</div>
               <div class="text-xs font-semibold ${hasCoords ? 'text-emerald-700' : 'text-gray-500'}">${hasCoords ? `📍 Radio activo: ${radius} m` : '📍 Fichaje sin restricción de radio'}</div>
+              ${openShiftBannerHtml}
               <div class="max-w-md mx-auto"><input id="clock-note-input" type="text" placeholder="Nota / incidencia opcional" class="w-full rounded-xl border border-gray-300 bg-gray-50 px-3.5 py-2 text-xs font-medium" /></div>
               <div class="grid grid-cols-2 gap-3 max-w-md mx-auto">
-                <button type="button" id="btn-clock-in" class="py-4 rounded-2xl font-black text-base shadow-md transition ${nextType === 'in' ? 'bg-[#16A34A] text-white ring-4 ring-emerald-200' : 'bg-gray-100 text-gray-800'}">Fichar ENTRADA</button>
-                <button type="button" id="btn-clock-out" class="py-4 rounded-2xl font-black text-base shadow-md transition ${nextType === 'out' ? 'bg-[#E30613] text-white ring-4 ring-red-200' : 'bg-gray-100 text-gray-800'}">Fichar SALIDA</button>
+                <button type="button" id="btn-clock-in" ${isClockSaving ? 'disabled' : ''} class="py-4 rounded-2xl font-black text-base shadow-md transition ${isClockSaving ? 'opacity-60 cursor-wait' : ''} ${nextType === 'in' ? 'bg-[#16A34A] text-white ring-4 ring-emerald-200' : 'bg-gray-100 text-gray-800'}">Fichar ENTRADA</button>
+                <button type="button" id="btn-clock-out" ${isClockSaving ? 'disabled' : ''} class="py-4 rounded-2xl font-black text-base shadow-md transition ${isClockSaving ? 'opacity-60 cursor-wait' : ''} ${nextType === 'out' ? 'bg-[#E30613] text-white ring-4 ring-red-200' : 'bg-gray-100 text-gray-800'}">Fichar SALIDA</button>
               </div>
               <div class="flex justify-center pt-1">
                 <label class="inline-flex items-center gap-2 text-xs font-bold text-gray-600 cursor-pointer select-none">
@@ -1458,7 +1528,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
                       const fmtDateEs = (iso) => { const parts = String(iso || '').split('-'); return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso; };
                       let totalHtml = '—';
                       if (p.inLog && p.outLog) {
-                        const dIn = new Date(`${p.inLog.date}T${(p.inLog.time || '00:00').slice(0, 5)}:00`), dOut = new Date(`${p.outLog.date}T${(p.outLog.time || '00:00').slice(0, 5)}:00`);
+                        const dIn = new Date(logTimestampMs(p.inLog)), dOut = new Date(logTimestampMs(p.outLog));
                         const diffMin = Math.round((dOut.getTime() - dIn.getTime()) / 60000);
                         if (diffMin >= 0 && diffMin <= 24 * 60) totalHtml = `<span class="font-mono font-black text-emerald-700">${Math.floor(diffMin / 60)}h ${String(diffMin % 60).padStart(2, '0')}m</span>`;
                       }
@@ -1472,10 +1542,35 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           </div>`;
 
         const doClock = async (type) => {
-          const geo = await verifyGeofenceOrBlock();
-          if (!geo.ok) return;
-          data.clockLogs.unshift({ id: uid(), storeId: currentStoreId(), employeeId: session.employeeId, employeeName: session.name, date: toIso(todayDate()), time: nowTimeStr(), type, lat: geo.pos?.lat ?? null, lng: geo.pos?.lng ?? null, distMeters: geo.distMeters, note: document.getElementById('clock-note-input')?.value.trim() || '' });
-          safeSaveData(); renderClock(container); showToast(type === 'in' ? 'Entrada fichada' : 'Salida fichada');
+          if (isClockSaving) return;
+          isClockSaving = true;
+          renderClock(container);
+          try {
+            const geo = await verifyGeofenceOrBlock();
+            if (!geo.ok) return;
+            const now = new Date();
+            const newLog = {
+              id: uid(),
+              storeId: currentStoreId(),
+              employeeId: session.employeeId,
+              employeeName: session.name,
+              date: toIso(now),
+              time: nowTimeStr(),
+              ts: now.getTime(),
+              type,
+              lat: geo.pos?.lat ?? null,
+              lng: geo.pos?.lng ?? null,
+              distMeters: geo.distMeters,
+              note: document.getElementById('clock-note-input')?.value.trim() || ''
+            };
+            pendingClockIds.add(newLog.id);
+            data.clockLogs.unshift(newLog);
+            safeSaveData({ immediate: true });
+            showToast(type === 'in' ? 'Entrada fichada' : 'Salida fichada');
+          } finally {
+            isClockSaving = false;
+            renderClock(container);
+          }
         };
         document.getElementById('btn-clock-in')?.addEventListener('click', () => doClock('in'));
         document.getElementById('btn-clock-out')?.addEventListener('click', () => doClock('out'));
@@ -1500,9 +1595,12 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
             title: 'Añadir fichaje manual',
             bodyHtml: `<div class="space-y-3"><select id="cm-emp" class="w-full rounded-xl border px-3 py-2 text-sm font-bold">${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select><div class="grid grid-cols-2 gap-2"><input id="cm-date" type="date" value="${toIso(todayDate())}" class="rounded-xl border px-3 py-2 text-sm font-bold" /><input id="cm-time" type="time" value="${nowTimeStr()}" class="rounded-xl border px-3 py-2 text-sm font-bold" /></div><select id="cm-type" class="w-full rounded-xl border px-3 py-2 text-sm font-bold"><option value="in">ENTRADA</option><option value="out">SALIDA</option></select><input id="cm-note" type="text" placeholder="Nota opcional" class="w-full rounded-xl border px-3 py-2 text-sm" /></div>`,
             buttons: [{ text: 'Cancelar' }, { text: 'Guardar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => {
-              const empId = document.getElementById('cm-emp').value;
-              data.clockLogs.unshift({ id: uid(), storeId: currentStoreId(), employeeId: empId, employeeName: getEmp(empId)?.name || '—', date: document.getElementById('cm-date').value, time: document.getElementById('cm-time').value, type: document.getElementById('cm-type').value, note: document.getElementById('cm-note').value.trim() });
-              safeSaveData(); renderClock(container); showToast('Fichaje añadido');
+              const empId = document.getElementById('cm-emp').value, dVal = document.getElementById('cm-date').value, tVal = document.getElementById('cm-time').value;
+              const dt = new Date(`${dVal}T${(tVal || '00:00').slice(0, 5)}:00`);
+              const manualLog = { id: uid(), storeId: currentStoreId(), employeeId: empId, employeeName: getEmp(empId)?.name || '—', date: dVal, time: tVal, ts: isNaN(dt.getTime()) ? Date.now() : dt.getTime(), type: document.getElementById('cm-type').value, note: document.getElementById('cm-note').value.trim() };
+              pendingClockIds.add(manualLog.id);
+              data.clockLogs.unshift(manualLog);
+              safeSaveData({ immediate: true }); renderClock(container); showToast('Fichaje añadido');
             }}]
           });
         });
@@ -1514,9 +1612,10 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
             bodyHtml: `<div class="space-y-3"><input id="ep-date" type="date" value="${escapeHtml(inLog?.date || outLog?.date || rowDate)}" class="w-full rounded-xl border px-3 py-2 text-sm font-bold" /><div class="grid grid-cols-2 gap-2"><input id="ep-in-time" type="time" value="${escapeHtml(inLog?.time || '')}" class="rounded-xl border border-emerald-300 px-3 py-2 text-sm font-mono font-bold" /><input id="ep-out-time" type="time" value="${escapeHtml(outLog?.time || '')}" class="rounded-xl border border-red-300 px-3 py-2 text-sm font-mono font-bold" /></div><input id="ep-note" type="text" value="${escapeHtml(inLog?.note || outLog?.note || '')}" placeholder="Nota opcional" class="w-full rounded-xl border px-3 py-2 text-sm" /></div>`,
             buttons: [{ text: 'Cancelar' }, { text: 'Guardar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => {
               const newDate = document.getElementById('ep-date').value || rowDate, newIn = document.getElementById('ep-in-time').value.trim(), newOut = document.getElementById('ep-out-time').value.trim(), newNote = document.getElementById('ep-note').value.trim();
-              if (newIn) { if (inLog) { inLog.date = newDate; inLog.time = newIn; inLog.note = newNote; } else data.clockLogs.unshift({ id: uid(), storeId: currentStoreId(), employeeId: empId, employeeName: empName, date: newDate, time: newIn, type: 'in', note: newNote }); } else if (inLog) data.clockLogs = data.clockLogs.filter(x => x.id !== inLog.id);
-              if (newOut) { if (outLog) { outLog.date = newDate; outLog.time = newOut; outLog.note = newNote; } else data.clockLogs.unshift({ id: uid(), storeId: currentStoreId(), employeeId: empId, employeeName: empName, date: newDate, time: newOut, type: 'out', note: newNote }); } else if (outLog) data.clockLogs = data.clockLogs.filter(x => x.id !== outLog.id);
-              safeSaveData(); renderClock(container); showToast('Fichaje actualizado');
+              const makeTs = (tStr) => { const d = new Date(`${newDate}T${tStr.slice(0, 5)}:00`); return isNaN(d.getTime()) ? Date.now() : d.getTime(); };
+              if (newIn) { if (inLog) { inLog.date = newDate; inLog.time = newIn; inLog.ts = makeTs(newIn); inLog.note = newNote; pendingClockIds.add(inLog.id); } else { const nl = { id: uid(), storeId: currentStoreId(), employeeId: empId, employeeName: empName, date: newDate, time: newIn, ts: makeTs(newIn), type: 'in', note: newNote }; pendingClockIds.add(nl.id); data.clockLogs.unshift(nl); } } else if (inLog) data.clockLogs = data.clockLogs.filter(x => x.id !== inLog.id);
+              if (newOut) { if (outLog) { outLog.date = newDate; outLog.time = newOut; outLog.ts = makeTs(newOut); outLog.note = newNote; pendingClockIds.add(outLog.id); } else { const nl = { id: uid(), storeId: currentStoreId(), employeeId: empId, employeeName: empName, date: newDate, time: newOut, ts: makeTs(newOut), type: 'out', note: newNote }; pendingClockIds.add(nl.id); data.clockLogs.unshift(nl); } } else if (outLog) data.clockLogs = data.clockLogs.filter(x => x.id !== outLog.id);
+              safeSaveData({ immediate: true }); renderClock(container); showToast('Fichaje actualizado');
             }}]
           });
         }));
@@ -1529,9 +1628,9 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
               const reason = document.getElementById('del-pair-reason').value.trim();
               if (!reason) { document.getElementById('del-pair-err').classList.remove('hidden'); return; }
               if (!Array.isArray(data.deletedClockLogs)) data.deletedClockLogs = [];
-              data.clockLogs.filter(x => ids.has(x.id)).forEach(log => data.deletedClockLogs.unshift({ deletedAt: new Date().toISOString(), deletedBy: session?.name || 'Encargado', reason, originalLog: log }));
+              data.clockLogs.filter(x => ids.has(x.id)).forEach(log => { pendingClockIds.delete(log.id); data.deletedClockLogs.unshift({ deletedAt: new Date().toISOString(), deletedBy: session?.name || 'Encargado', reason, originalLog: log }); });
               data.clockLogs = data.clockLogs.filter(x => !ids.has(x.id));
-              safeSaveData(); closeModal(); renderClock(container); showToast('Fichaje eliminado y auditado', 'info');
+              safeSaveData({ immediate: true }); closeModal(); renderClock(container); showToast('Fichaje eliminado y auditado', 'info');
             }}]
           });
         }));
@@ -1899,8 +1998,8 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
       function renderSuperAdmin(container) {
         const todayIso = toIso(todayDate());
         const cards = STORES.map(store => {
-          const emps = (data.employees || []).filter(e => e.storeId === store.id), logsToday = (data.clockLogs || []).filter(c => c.storeId === store.id && c.date === todayIso);
-          const onShift = emps.filter(emp => { const l = logsToday.filter(c => c.employeeId === emp.id).sort((a, b) => (a.time || '').localeCompare(b.time || '')); return l.length && l[l.length - 1].type === 'in'; });
+          const emps = (data.employees || []).filter(e => e.storeId === store.id);
+          const onShift = emps.filter(emp => getEmployeeClockState(emp.id, store.id).isOpenShift);
           return `<div class="bg-white rounded-3xl border p-5 space-y-2"><h4 class="text-base font-black">${escapeHtml(store.name)}</h4><div class="text-xs font-bold text-emerald-700">🟢 En turno ahora: ${onShift.length}</div><div class="text-xs">${onShift.length ? onShift.map(x => escapeHtml(x.name)).join(', ') : 'Nadie en turno'}</div></div>`;
         }).join('');
         container.innerHTML = `<div class="space-y-4"><div class="bg-[#1F2937] text-white rounded-3xl p-5 flex justify-between items-center"><h3 class="text-lg font-black">👁️ Panel Superadministrador</h3><button type="button" id="btn-sa-hide" class="px-3 py-2 rounded-xl bg-[#E30613] text-xs font-extrabold">Ocultar</button></div><div class="grid grid-cols-1 lg:grid-cols-3 gap-4">${cards}</div></div>`;
