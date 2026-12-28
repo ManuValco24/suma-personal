@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -251,6 +251,9 @@
       const STORAGE_SESSION_KEY = 'suma_control_personal_session_clean_v1';
       const STORAGE_GEMINI_KEY = 'suma_gemini_api_key_v1';
       const STORAGE_THEME_KEY = 'suma_theme_dark_v1';
+      const STORAGE_CHAT_LAST_READ_PREFIX = 'suma_chat_last_read_';
+      const STORAGE_CLOCK_REMINDERS_KEY = 'suma_clock_reminders_enabled_v1';
+      const STORAGE_CLOCK_REMINDER_SENT_PREFIX = 'suma_clock_reminder_sent_';
       const DEFAULT_GEOFENCE_RADIUS_METERS = 300;
       const CHAT_TTL_MS = 48 * 3600 * 1000;
 
@@ -293,6 +296,14 @@
       const diffDaysInclusive = (s, e) => Math.round(Math.abs(parseIso(e) - parseIso(s)) / 86400000) + 1;
       const getStore = (id) => STORES.find(s => s.id === id) || STORES[0];
       const getColorHex = (colorId) => COLOR_PALETTE.find(c => c.id === colorId)?.hex || '#0EA5E9';
+      const isLightHex = (hex) => {
+        const clean = String(hex || '').replace('#', '');
+        if (clean.length !== 6) return false;
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        return (0.299 * r + 0.587 * g + 0.114 * b) > 155;
+      };
       const todayDate = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
       const tomorrowDate = () => { const t = todayDate(); t.setDate(t.getDate() + 1); return t; };
       const nowTimeStr = () => { const n = new Date(); return `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`; };
@@ -421,6 +432,7 @@
           vacations: [],
           tasks: [],
           clockLogs: [],
+          deletedClockLogs: [],
           shiftSwaps: [],
           chatMessages: { garcilaso: [], cava: [], sanbenito: [] },
           tempEquipments: {
@@ -451,6 +463,7 @@
           vacations: Array.isArray(parsed?.vacations) ? parsed.vacations : [],
           tasks: Array.isArray(parsed?.tasks) ? parsed.tasks : [],
           clockLogs: Array.isArray(parsed?.clockLogs) ? parsed.clockLogs : [],
+          deletedClockLogs: Array.isArray(parsed?.deletedClockLogs) ? parsed.deletedClockLogs : [],
           shiftSwaps: Array.isArray(parsed?.shiftSwaps) ? parsed.shiftSwaps : [],
           chatMessages: {
             garcilaso: Array.isArray(parsed?.chatMessages?.garcilaso) ? parsed.chatMessages.garcilaso : [],
@@ -499,6 +512,23 @@
         }
       }
 
+      function notifyOnRemoteUpdate(prevData, nextData) {
+        if (!session) return;
+        const sId = session.storeId;
+        const prevTaskIds = new Set((prevData.tasks || []).map(t => t.id));
+        const newTasks = (nextData.tasks || []).filter(t => !prevTaskIds.has(t.id) && t.storeId === sId && !t.done && (session.role === 'manager' || t.assignedTo === 'all' || t.assignedTo === session.employeeId));
+        if (newTasks.length) notifyUser('Nueva tarea asignada', newTasks[0].title);
+
+        const prevMsgs = prevData.chatMessages?.[sId] || [];
+        const nextMsgs = nextData.chatMessages?.[sId] || [];
+        const prevMsgIds = new Set(prevMsgs.map(m => m.id));
+        const newMsgs = nextMsgs.filter(m => !prevMsgIds.has(m.id) && m.senderId !== session.employeeId);
+        if (newMsgs.length) {
+          const lastMsg = newMsgs[newMsgs.length - 1];
+          notifyUser(`Chat · ${lastMsg.senderName || 'Compañero'}`, lastMsg.text || 'Nuevo mensaje');
+        }
+      }
+
       async function pullDataFromSupabase() {
         if (!supabaseClient) return;
         try {
@@ -506,17 +536,21 @@
           if (error) { setSyncStatus('offline'); return; }
           if (row && row.data && Array.isArray(row.data.employees)) {
             isApplyingRemote = true;
-            const prevTaskIds = new Set((data.tasks || []).map(t => t.id));
-            data = normalizeDataShape(row.data);
-            try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
-            populateLoginSelects();
-            if (session) {
-              const newTasks = (data.tasks || []).filter(t => !prevTaskIds.has(t.id) && t.storeId === session.storeId && !t.done && (session.role === 'manager' || t.assignedTo === 'all' || t.assignedTo === session.employeeId));
-              if (newTasks.length) notifyUser('Nueva tarea asignada', newTasks[0].title);
-              renderAll();
+            try {
+              const prevData = data;
+              data = normalizeDataShape(row.data);
+              const changed = recalculatePendingPersonalAbsences(currentStoreId(), { silent: true });
+              try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
+              if (changed) pushDataToSupabase();
+              populateLoginSelects();
+              if (session) {
+                notifyOnRemoteUpdate(prevData, data);
+                renderAll();
+              }
+              setSyncStatus('synced');
+            } finally {
+              isApplyingRemote = false;
             }
-            isApplyingRemote = false;
-            setSyncStatus('synced');
           } else {
             await pushDataToSupabase();
           }
@@ -535,17 +569,21 @@
               const remoteData = payload?.new?.data;
               if (remoteData && Array.isArray(remoteData.employees)) {
                 isApplyingRemote = true;
-                const prevTaskIds = new Set((data.tasks || []).map(t => t.id));
-                data = normalizeDataShape(remoteData);
-                try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
-                populateLoginSelects();
-                if (session) {
-                  const newTasks = (data.tasks || []).filter(t => !prevTaskIds.has(t.id) && t.storeId === session.storeId && !t.done && (session.role === 'manager' || t.assignedTo === 'all' || t.assignedTo === session.employeeId));
-                  if (newTasks.length) notifyUser('Nueva tarea asignada', newTasks[0].title);
-                  renderAll();
+                try {
+                  const prevData = data;
+                  data = normalizeDataShape(remoteData);
+                  const changed = recalculatePendingPersonalAbsences(currentStoreId(), { silent: true });
+                  try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
+                  if (changed) pushDataToSupabase();
+                  populateLoginSelects();
+                  if (session) {
+                    notifyOnRemoteUpdate(prevData, data);
+                    renderAll();
+                  }
+                  setSyncStatus('synced');
+                } finally {
+                  isApplyingRemote = false;
                 }
-                isApplyingRemote = false;
-                setSyncStatus('synced');
               }
             })
             .subscribe();
@@ -563,15 +601,15 @@
       let scheduleZoom = 1;
       let vacCalMonth = todayDate().getMonth();
       let vacCalYear = todayDate().getFullYear();
-      let taskFilter = 'all';
-      let taskDateFilter = 'today';
+      let taskFilter = 'today';
       let hoursEmpFilter = 'all';
       let clockFromDate = toIso(getMonday(todayDate()));
       let clockToDate = toIso(todayDate());
       let clockEmpFilter = 'all';
       let mgrPinExpanded = false;
+      let mgrPinVisible = false;
       let superAdminUnlocked = false;
-      let lastNotifiedShiftKey = '';
+      let clockPopupOpen = false;
 
       // Estado de Registros de temperatura
       let tempMonth = todayDate().getMonth() + 1;
@@ -595,10 +633,10 @@
           lat: null,
           lng: null,
           radiusMeters: Number.isFinite(parsedRadius) && parsedRadius >= 10 ? parsedRadius : DEFAULT_GEOFENCE_RADIUS_METERS,
-          showAllHoursToEmployees: !!raw.showAllHoursToEmployees,
-          showTempToEmployees: !!raw.showTempToEmployees,
-          chatEnabled: !!raw.chatEnabled,
-          chatAutoDelete48h: raw.chatAutoDelete48h !== false,
+          showAllHoursToEmployees: false,
+          showTempToEmployees: false,
+          chatEnabled: false,
+          chatAutoDelete48h: true,
           ...raw
         };
       };
@@ -610,7 +648,6 @@
       const getStoreTasks = () => data.tasks.filter(t => t.storeId === currentStoreId());
       const getStoreClockLogs = () => (data.clockLogs || []).filter(c => c.storeId === currentStoreId());
       const getStoreWeeks = () => (data.schedules[currentStoreId()] = data.schedules[currentStoreId()] || []);
-      const getStoreSwaps = () => (data.shiftSwaps || []).filter(s => s.storeId === currentStoreId());
 
       const getTempMonthKey = (y = tempYear, m = tempMonth) => `${y}-${String(m).padStart(2, '0')}`;
       const getStoreTempEquipments = (storeId = currentStoreId()) => {
@@ -638,12 +675,14 @@
         const totalDays = Number(emp?.personalDaysTotal ?? 0);
         const totalHours = Math.round(totalDays * 8 * 100) / 100;
         const reqs = getStoreVacations().filter(v => v.employeeId === empId && v.type === 'personal' && v.status !== 'rejected');
-        const usedHours = Math.round(reqs.reduce((sum, v) => sum + (Number(v.hours) || 8), 0) * 100) / 100;
+        const consolidated = reqs.filter(v => !v.pendingScheduleCalc && typeof v.hours === 'number' && !isNaN(v.hours));
+        const usedHours = Math.round(consolidated.reduce((sum, v) => sum + Number(v.hours || 0), 0) * 100) / 100;
         const leftHours = Math.max(0, Math.round((totalHours - usedHours) * 100) / 100);
-        return { totalDays, totalHours, usedHours, leftHours, pct: totalHours > 0 ? Math.min(100, Math.round((usedHours / totalHours) * 100)) : 0 };
+        const pendingCalcCount = reqs.filter(v => !!v.pendingScheduleCalc).length;
+        const freeDayReviewCount = reqs.filter(v => !!v.needsFreeReview).length;
+        return { totalDays, totalHours, usedHours, leftHours, pendingCalcCount, freeDayReviewCount, pct: totalHours > 0 ? Math.min(100, Math.round((usedHours / totalHours) * 100)) : 0 };
       }
 
-      // Soporta tanto ":" como "." en las horas (ej: 8:30 a 14.30)
       function parseShiftHours(shiftRaw) {
         const clean = String(shiftRaw || '').trim();
         if (!clean || clean === '-' || clean.toUpperCase() === 'LIBRE') return null;
@@ -677,19 +716,6 @@
         return hasAny ? Math.round(total * 100) / 100 : null;
       }
 
-      function setShiftForDate(empId, isoDate, value) {
-        const weeks = getStoreWeeks();
-        for (const w of weeks) {
-          const idx = w.dates.indexOf(isoDate);
-          if (idx !== -1) {
-            if (!w.rows[empId]) w.rows[empId] = { shifts: Array(7).fill('-'), hours: '-' };
-            w.rows[empId].shifts[idx] = value;
-            return true;
-          }
-        }
-        return false;
-      }
-
       function getAutoWeekId() {
         const weeks = getStoreWeeks();
         if (!weeks.length) return null;
@@ -697,12 +723,57 @@
         return (weeks.find(w => w.dates.includes(todayIso)) || weeks[0]).id;
       }
 
-      function findShiftForDate(empId, isoDate) {
-        for (const w of getStoreWeeks()) {
-          const idx = w.dates.indexOf(isoDate);
+      function findShiftForDate(empId, isoDate, storeId = currentStoreId()) {
+        const weeks = data.schedules?.[storeId] || [];
+        for (const w of weeks) {
+          const idx = (w.dates || []).indexOf(isoDate);
           if (idx !== -1 && w.rows?.[empId]) return { week: w, dayIdx: idx, shift: w.rows[empId].shifts[idx] || '-' };
         }
         return null;
+      }
+
+      function resolvePersonalHoursFromSchedule(empId, isoDate, storeId = currentStoreId()) {
+        const found = findShiftForDate(empId, isoDate, storeId);
+        if (!found) return { status: 'missing', hours: null, shift: '-' };
+        const rawShift = String(found.shift || '-').trim();
+        if (!rawShift || rawShift === '-') return { status: 'missing', hours: null, shift: rawShift };
+        if (rawShift.toUpperCase() === 'LIBRE') return { status: 'free', hours: null, shift: rawShift };
+        const parsed = parseShiftHours(rawShift);
+        if (parsed === null) return { status: 'missing', hours: null, shift: rawShift };
+        return { status: 'ok', hours: parsed, shift: rawShift };
+      }
+
+      function recalculatePendingPersonalAbsences(storeId = currentStoreId(), { silent = false } = {}) {
+        let updatedCount = 0;
+        let freeAlerts = 0;
+        for (const v of (data.vacations || [])) {
+          if (v.storeId !== storeId || v.type !== 'personal') continue;
+          if (v.status !== 'approved') continue;
+          if (!v.pendingScheduleCalc && typeof v.hours === 'number' && !isNaN(v.hours)) continue;
+          if (v.hoursMode === 'manual' && typeof v.hours === 'number' && !isNaN(v.hours)) {
+            v.pendingScheduleCalc = false;
+            continue;
+          }
+          const res = resolvePersonalHoursFromSchedule(v.employeeId, v.startDate, storeId);
+          if (res.status === 'ok') {
+            v.hours = res.hours;
+            v.pendingScheduleCalc = false;
+            v.needsFreeReview = false;
+            v.hoursSource = 'schedule';
+            v.shiftSnapshot = res.shift;
+            updatedCount++;
+          } else if (res.status === 'free' && !v.needsFreeReview) {
+            v.needsFreeReview = true;
+            freeAlerts++;
+          }
+        }
+        if (!silent && updatedCount > 0) {
+          showToast(`Asuntos propios calculados desde horario (${updatedCount})`, 'info');
+        }
+        if (!silent && freeAlerts > 0 && isManager()) {
+          showToast(`Revisa ${freeAlerts} asunto(s) propio(s) validado(s) en día LIBRE`, 'warning');
+        }
+        return updatedCount > 0 || freeAlerts > 0;
       }
 
       function formatSplitShiftHtml(shiftRaw) {
@@ -731,7 +802,7 @@
         }
       }
 
-      function openModal({ title, bodyHtml, buttons = [] }) {
+      function openModal({ title, bodyHtml = '', body = '', buttons = [], hideFooter = false }) {
         const titleEl = document.getElementById('modal-title');
         const bodyEl = document.getElementById('modal-body');
         const footerEl = document.getElementById('modal-footer');
@@ -739,8 +810,9 @@
         if (!titleEl || !bodyEl || !footerEl || !overlayEl) return;
 
         titleEl.textContent = title || '';
-        bodyEl.innerHTML = bodyHtml || '';
+        bodyEl.innerHTML = bodyHtml || body || '';
         footerEl.innerHTML = '';
+        footerEl.classList.toggle('hidden', !!hideFooter);
 
         buttons.forEach((btn) => {
           const b = document.createElement('button');
@@ -758,6 +830,7 @@
       }
 
       function closeModal() {
+        clockPopupOpen = false;
         document.getElementById('modal-overlay')?.classList.add('hidden');
       }
 
@@ -767,11 +840,30 @@
       });
 
       // ---------- CHAT UNREAD TRACKING ----------
-      function getChatLastRead(storeId) {
-        try { return Number(localStorage.getItem(STORAGE_CHAT_LAST_READ_PREFIX + storeId) || 0); } catch (e) { return 0; }
+      function getChatLastReadKey(storeId = currentStoreId()) {
+        const empKey = session?.employeeId || 'anon';
+        return `${STORAGE_CHAT_LAST_READ_PREFIX}${storeId}_${empKey}`;
       }
-      function setChatLastRead(storeId, ts = Date.now()) {
-        try { localStorage.setItem(STORAGE_CHAT_LAST_READ_PREFIX + storeId, String(ts)); } catch (e) {}
+      function getChatLastRead(storeId = currentStoreId()) {
+        try {
+          const val = localStorage.getItem(getChatLastReadKey(storeId));
+          if (val !== null) return Number(val || 0);
+          return Number(localStorage.getItem(STORAGE_CHAT_LAST_READ_PREFIX + storeId) || 0);
+        } catch (e) { return 0; }
+      }
+      function setChatLastRead(storeId = currentStoreId(), ts = Date.now()) {
+        try {
+          localStorage.setItem(getChatLastReadKey(storeId), String(ts));
+          localStorage.setItem(STORAGE_CHAT_LAST_READ_PREFIX + storeId, String(ts));
+        } catch (e) {}
+      }
+      function getUnreadChatCount(storeId = currentStoreId()) {
+        if (!session) return 0;
+        const company = getCompanyInfo(storeId);
+        const msgs = data.chatMessages?.[storeId] || [];
+        const cutoff = company.chatAutoDelete48h ? Date.now() - CHAT_TTL_MS : 0;
+        const lastRead = getChatLastRead(storeId);
+        return msgs.filter(m => (!cutoff || (m.ts || 0) >= cutoff) && m.senderId !== session.employeeId && (m.ts || 0) > lastRead).length;
       }
 
       // ---------- AVISOS DE FICHAJE EN EL MÓVIL ----------
@@ -847,6 +939,108 @@
           }
         });
       }
+
+      // ---------- MODAL RECORDATORIO DE FICHAJE (TURNO PARTIDO POR SEPARADO) ----------
+      function checkClockPopupReminder() {
+        if (!session || clockPopupOpen) return;
+        const overlayEl = document.getElementById('modal-overlay');
+        if (overlayEl && !overlayEl.classList.contains('hidden')) return;
+
+        const todayIso = toIso(todayDate());
+        const found = findShiftForDate(session.employeeId, todayIso);
+        if (!found) return;
+        const segments = extractShiftSegments(found.shift);
+        if (!segments.length) return;
+
+        const now = new Date();
+        const nowMins = now.getHours() * 60 + now.getMinutes();
+        const myTodayLogs = getStoreClockLogs()
+          .filter(l => l.employeeId === session.employeeId && l.date === todayIso)
+          .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+
+        const inLogs = myTodayLogs.filter(l => l.type === 'in');
+        const outLogs = myTodayLogs.filter(l => l.type === 'out');
+
+        let promptInfo = null;
+
+        for (let idx = 0; idx < segments.length; idx++) {
+          const seg = segments[idx];
+          const segInDone = inLogs.length > idx;
+          const segOutDone = outLogs.length > idx;
+          const labelTramo = segments.length > 1 ? (idx === 0 ? ' de mañana' : ' de tarde') : '';
+
+          if (!segInDone && nowMins >= seg.inMins - 15 && nowMins <= seg.inMins + 30) {
+            const dismissKey = `suma_clock_popup_dismiss_${todayIso}_${session.employeeId}_in_${idx}_${seg.inStr}`;
+            if (!sessionStorage.getItem(dismissKey)) {
+              promptInfo = {
+                type: 'in',
+                title: '⏰ Tienes que fichar la entrada',
+                message: `Tu turno${labelTramo} de hoy empieza a las ${seg.inStr} y aún no has fichado la entrada.`,
+                dismissKey,
+                targetBtnId: 'btn-clock-in',
+                btnLabel: 'Ir a fichar ENTRADA',
+                btnClass: 'bg-[#16A34A] hover:bg-[#15803D] text-white'
+              };
+              break;
+            }
+          }
+
+          if (segInDone && !segOutDone && nowMins >= seg.outMins - 5) {
+            const dismissKey = `suma_clock_popup_dismiss_${todayIso}_${session.employeeId}_out_${idx}_${seg.outStr}`;
+            if (!sessionStorage.getItem(dismissKey)) {
+              promptInfo = {
+                type: 'out',
+                title: '⏰ Tienes que fichar la salida',
+                message: `Tu turno${labelTramo} de hoy termina a las ${seg.outStr} y aún no has fichado la salida.`,
+                dismissKey,
+                targetBtnId: 'btn-clock-out',
+                btnLabel: 'Ir a fichar SALIDA',
+                btnClass: 'bg-[#E30613] hover:bg-[#B8000B] text-white'
+              };
+              break;
+            }
+          }
+        }
+
+        if (!promptInfo) return;
+        clockPopupOpen = true;
+
+        openModal({
+          title: promptInfo.title,
+          bodyHtml: `
+            <div class="space-y-3 text-center py-2">
+              <p class="text-sm font-semibold text-gray-700">${escapeHtml(promptInfo.message)}</p>
+              <div class="flex flex-col sm:flex-row gap-2.5 justify-center pt-2">
+                <button type="button" id="btn-clock-popup-dismiss" class="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-extrabold transition">Ahora no</button>
+                <button type="button" id="btn-clock-popup-go" class="px-4 py-2.5 rounded-xl ${promptInfo.btnClass} text-xs font-extrabold shadow-sm transition">${escapeHtml(promptInfo.btnLabel)}</button>
+              </div>
+            </div>
+          `,
+          hideFooter: true
+        });
+
+        document.getElementById('btn-clock-popup-dismiss')?.addEventListener('click', () => {
+          try { sessionStorage.setItem(promptInfo.dismissKey, '1'); } catch (e) {}
+          closeModal();
+        });
+
+        document.getElementById('btn-clock-popup-go')?.addEventListener('click', () => {
+          closeModal();
+          if (activeTab !== 'clock') {
+            activeTab = 'clock';
+            renderAll();
+          }
+          setTimeout(() => {
+            const targetBtn = document.getElementById(promptInfo.targetBtnId);
+            if (targetBtn) {
+              targetBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              targetBtn.classList.add('ring-4', 'ring-offset-2', 'ring-amber-400');
+              setTimeout(() => targetBtn.classList.remove('ring-4', 'ring-offset-2', 'ring-amber-400'), 2500);
+            }
+          }, 100);
+        });
+      }
+
       // ---------- GEOLOCALIZACIÓN ----------
       function getCurrentPositionPromise() {
         return new Promise((resolve) => {
@@ -895,10 +1089,10 @@ REGLAS:
 2. Lista de empleados válidos: ${empNames}.
 3. Encabezados de días: devuelve exactamente ["L 7", "M 8", ...] (letra y número tal como se ven).
 4. Celdas:
-   - Amarillo con "-" o vacío -> "-"
-   - Naranja con "LIBRE" -> "LIBRE"
-   - Turno partido (2 líneas en la misma celda) -> unir con " / " (ej: "8:00 a 14:30 / 17:00 A 20:30")
-   - Respeta exactamente las horas en rojo o cursiva (no redondees ni cambies minutos).
+  - Amarillo con "-" o vacío -> "-"
+  - Naranja con "LIBRE" -> "LIBRE"
+  - Turno partido (2 líneas en la misma celda) -> unir con " / " (ej: "8:00 a 14:30 / 17:00 A 20:30")
+  - Respeta exactamente las horas en rojo o cursiva (no redondees ni cambies minutos).
 5. Columna HORAS: copia el texto exacto (ej: "33", "40", "32.5+1.5").
 6. Cada fila DEBE tener exactamente 7 elementos en "shifts" (Lunes a Domingo).
 
@@ -1088,6 +1282,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           });
 
           if (!updatedRows) { showToast('No coincidió ningún nombre con tu equipo', 'warning'); return; }
+          recalculatePendingPersonalAbsences(currentStoreId());
           safeSaveData();
           closeModal();
           renderSchedules(container);
@@ -1438,7 +1633,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
 
         let whoWorksHtml = '';
         if (isManager()) {
-          const onShiftNow = [], pendingClock = [], onVacation = [];
+          const onShiftNow = [], notClockedYet = [], finishedToday = [], onVacation = [];
           const todayLogsAll = getStoreClockLogs().filter(c => c.date === todayIso);
           emps.forEach(emp => {
             if (getStoreVacations().some(v => v.employeeId === emp.id && v.startDate <= todayIso && v.endDate >= todayIso && v.status !== 'rejected')) { onVacation.push(emp.name); return; }
@@ -1446,14 +1641,19 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
             const last = empLogs[empLogs.length - 1];
             const sh = findShiftForDate(emp.id, todayIso)?.shift || '-';
             if (last && last.type === 'in') onShiftNow.push(emp.name);
-            else if (sh && sh !== '-' && sh.toUpperCase() !== 'LIBRE') pendingClock.push(`${emp.name} (${sh})`);
+            else if (last && last.type === 'out') finishedToday.push(`${emp.name} (${sh})`);
+            else if (sh && sh !== '-' && sh.toUpperCase() !== 'LIBRE') notClockedYet.push(`${emp.name} (${sh})`);
           });
+          const pendingItems = [
+            ...notClockedYet.map(x => `⏳ ${x}`),
+            ...finishedToday.map(x => `✓ cerrada ${x}`)
+          ];
           whoWorksHtml = `
             <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4 sm:p-5 space-y-3">
               <h3 class="text-sm font-black text-[#1F2937]">Quién trabaja hoy (${todayDate().getDate()}/${todayDate().getMonth() + 1})</h3>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                 <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-[11px] font-black uppercase text-emerald-800">En turno ahora (${onShiftNow.length})</div><div class="font-semibold text-emerald-950 mt-1">${onShiftNow.length ? onShiftNow.map(escapeHtml).join(', ') : 'Nadie en turno'}</div></div>
-                <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3"><div class="text-[11px] font-black uppercase text-amber-800">Pendientes (${pendingClock.length})</div><div class="font-semibold text-amber-950 mt-1">${pendingClock.length ? pendingClock.map(escapeHtml).join(', ') : 'Todos al día'}</div></div>
+                <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3"><div class="text-[11px] font-black uppercase text-amber-800">Pendientes (${pendingItems.length})</div><div class="font-semibold text-amber-950 mt-1">${pendingItems.length ? pendingItems.map(escapeHtml).join(', ') : 'Todos al día'}</div></div>
                 <div class="rounded-2xl bg-blue-50 border border-blue-200 p-3"><div class="text-[11px] font-black uppercase text-blue-800">Vacaciones (${onVacation.length})</div><div class="font-semibold text-blue-950 mt-1">${onVacation.length ? onVacation.map(escapeHtml).join(', ') : 'Ninguno'}</div></div>
               </div>
             </div>`;
@@ -1515,7 +1715,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
                         <td class="px-3 py-2.5">${p.outLog ? `<span class="font-mono font-bold text-red-700">${escapeHtml(p.outLog.time)}</span>` : 'Pendiente'}</td>
                         <td class="px-3 py-2.5">${totalHtml}</td>
                         <td class="px-3 py-2.5">${nt ? `<span class="italic text-gray-600">${escapeHtml(nt)}</span>` : '—'}</td>
-                        ${isManager() ? `<td class="px-3 py-2.5 text-right whitespace-nowrap"><button type="button" data-edit-pair="${p.inLog?.id || ''}|${p.outLog?.id || ''}|${p.empId}|${p.date}" class="px-2.5 py-1 rounded-lg bg-gray-100 font-bold mr-1">✎ Editar</button><button type="button" data-del-pair="${p.inLog?.id || ''}|${p.outLog?.id || ''}" class="px-2 py-1 rounded-lg bg-red-50 text-[#B8000B] font-bold">✕</button></td>` : ''}
+                        ${isManager() ? `<td class="px-3 py-2.5 text-right whitespace-nowrap"><button type="button" data-edit-pair="${p.inLog?.id || ''}|${p.outLog?.id || ''}|${p.empId}|${p.date}" class="px-2.5 py-1 rounded-lg bg-gray-100 font-bold mr-1">✎ Editar</button><button type="button" data-del-pair="${p.inLog?.id || ''}|${p.outLog?.id || ''}" class="px-2.5 py-1 rounded-lg bg-red-50 text-[#B8000B] font-bold">✕</button></td>` : ''}
                       </tr>`;
                     }).join('')}
                   </tbody>
@@ -1594,50 +1794,50 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           });
         }));
         document.querySelectorAll('[data-del-pair]').forEach(btn => btn.addEventListener('click', () => {
-  const ids = new Set(btn.dataset.delPair.split('|').filter(Boolean));
-  openModal({
-    title: '🗑️ Eliminar fichaje (Auditoría)',
-    bodyHtml: `
-      <div class="space-y-3">
-        <p class="text-sm text-gray-700">¿Seguro que quieres borrar esta línea de fichaje? Se guardará un registro de auditoría.</p>
-        <div>
-          <label class="block text-xs font-bold text-gray-600 mb-1">Motivo obligatorio</label>
-          <input id="del-pair-reason" type="text" placeholder="Ej. Fichaje duplicado por error" class="w-full rounded-xl border border-red-300 px-3 py-2 text-sm" />
-          <p id="del-pair-err" class="hidden text-xs font-bold text-[#B8000B] mt-1">Debes indicar un motivo para eliminar el fichaje.</p>
-        </div>
-      </div>`,
-    buttons: [
-      { text: 'Cancelar' },
-      {
-        text: 'Confirmar borrado',
-        className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#B8000B] hover:bg-red-800 text-white',
-        close: false,
-        onClick: () => {
-          const reason = document.getElementById('del-pair-reason').value.trim();
-          if (!reason) {
-            document.getElementById('del-pair-err').classList.remove('hidden');
-            return;
-          }
-          if (!Array.isArray(data.deletedClockLogs)) data.deletedClockLogs = [];
-          const toDelete = data.clockLogs.filter(x => ids.has(x.id));
-          toDelete.forEach(log => {
-            data.deletedClockLogs.unshift({
-              deletedAt: new Date().toISOString(),
-              deletedBy: session?.name || 'Encargado',
-              reason,
-              originalLog: log
-            });
+          const ids = new Set(btn.dataset.delPair.split('|').filter(Boolean));
+          openModal({
+            title: '🗑️ Eliminar fichaje (Auditoría)',
+            bodyHtml: `
+              <div class="space-y-3">
+                <p class="text-sm text-gray-700">¿Seguro que quieres borrar esta línea de fichaje? Se guardará un registro de auditoría.</p>
+                <div>
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Motivo obligatorio</label>
+                  <input id="del-pair-reason" type="text" placeholder="Ej. Fichaje duplicado por error" class="w-full rounded-xl border border-red-300 px-3 py-2 text-sm" />
+                  <p id="del-pair-err" class="hidden text-xs font-bold text-[#B8000B] mt-1">Debes indicar un motivo para eliminar el fichaje.</p>
+                </div>
+              </div>`,
+            buttons: [
+              { text: 'Cancelar' },
+              {
+                text: 'Confirmar borrado',
+                className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#B8000B] hover:bg-red-800 text-white',
+                close: false,
+                onClick: () => {
+                  const reason = document.getElementById('del-pair-reason').value.trim();
+                  if (!reason) {
+                    document.getElementById('del-pair-err').classList.remove('hidden');
+                    return;
+                  }
+                  if (!Array.isArray(data.deletedClockLogs)) data.deletedClockLogs = [];
+                  const toDelete = data.clockLogs.filter(x => ids.has(x.id));
+                  toDelete.forEach(log => {
+                    data.deletedClockLogs.unshift({
+                      deletedAt: new Date().toISOString(),
+                      deletedBy: session?.name || 'Encargado',
+                      reason,
+                      originalLog: log
+                    });
+                  });
+                  data.clockLogs = data.clockLogs.filter(x => !ids.has(x.id));
+                  safeSaveData();
+                  closeModal();
+                  renderClock(container);
+                  showToast('Fichaje eliminado y auditado', 'info');
+                }
+              }
+            ]
           });
-          data.clockLogs = data.clockLogs.filter(x => !ids.has(x.id));
-          safeSaveData();
-          closeModal();
-          renderClock(container);
-          showToast('Fichaje eliminado y auditado', 'info');
-        }
-      }
-    ]
-  });
-}));
+        }));
       }
 
       // ---------- TAREAS ----------
@@ -1645,26 +1845,37 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         const emps = getStoreEmployees(false);
         const todayIso = toIso(todayDate());
         const storeTasks = getStoreTasks().filter(t => isManager() || t.assignedTo === 'all' || t.assignedTo === session.employeeId);
-        const allTasks = storeTasks.filter(t => taskDateFilter === 'all' ? true : taskDateFilter === 'today' ? t.date === todayIso : t.date === taskDateFilter);
-        const filtered = allTasks.filter(t => taskFilter === 'all' || (taskFilter === 'pending' ? !t.done : t.done));
+        const filtered = storeTasks.filter(t => {
+          if (taskFilter === 'all') return true;
+          if (taskFilter === 'today') return !t.done || t.date === todayIso;
+          if (taskFilter === 'pending') return !t.done;
+          if (taskFilter === 'done') return !!t.done;
+          return true;
+        });
         const priBadge = { alta: 'bg-red-100 text-[#B8000B]', media: 'bg-amber-100 text-[#D97706]', baja: 'bg-gray-100 text-gray-600' };
 
         container.innerHTML = `
           <div class="${isManager() ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}">
-            ${isManager() ? `<div class="lg:col-span-4 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5"><h3 class="text-sm font-black mb-3">Nueva tarea diaria</h3><form id="form-add-task" class="space-y-3"><input id="t-title" type="text" required placeholder="Ej. Revisar lineales" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm" /><div class="grid grid-cols-2 gap-2.5"><select id="t-assign" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold"><option value="all">Todos</option>${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select><select id="t-pri" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold"><option value="alta">Alta</option><option value="media" selected>Media</option><option value="baja">Baja</option></select></div><div class="grid grid-cols-2 gap-2.5"><input id="t-date" type="date" value="${todayIso}" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" /><input id="t-time" type="time" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" /></div><button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] text-white text-sm font-extrabold">Subir tarea</button></form></div>` : ''}
+            ${isManager() ? `<div class="lg:col-span-4 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5"><h3 class="text-sm font-black mb-3">Nueva tarea</h3><form id="form-add-task" class="space-y-3"><input id="t-title" type="text" required placeholder="Ej. Revisar lineales" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm" /><div class="grid grid-cols-2 gap-2.5"><select id="t-assign" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold"><option value="all">Todos</option>${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select><select id="t-pri" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold"><option value="alta">Alta</option><option value="media" selected>Media</option><option value="baja">Baja</option></select></div><div class="grid grid-cols-2 gap-2.5"><input id="t-date" type="date" value="${todayIso}" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" /><input id="t-time" type="time" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" /></div><p class="text-[11px] text-gray-500">Las tareas pendientes se mantienen en <strong>Hoy</strong> hasta marcarlas como hechas.</p><button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] text-white text-sm font-extrabold">Subir tarea</button></form></div>` : ''}
             <div class="${isManager() ? 'lg:col-span-8 space-y-4' : 'space-y-4'}">
               <div class="flex flex-wrap items-center gap-2">
-                <button type="button" data-tdf="today" class="task-date-btn px-3 py-2 rounded-xl text-xs font-bold ${taskDateFilter === 'today' ? 'bg-[#1F2937] text-white' : 'bg-white border'}">Hoy</button>
-                <button type="button" data-tdf="all" class="task-date-btn px-3 py-2 rounded-xl text-xs font-bold ${taskDateFilter === 'all' ? 'bg-[#1F2937] text-white' : 'bg-white border'}">Todas</button>
-                ${['all', 'pending', 'done'].map(f => `<button type="button" data-tf="${f}" class="task-filter-btn px-3 py-2 rounded-xl text-xs font-bold ${taskFilter === f ? 'bg-[#E30613] text-white' : 'bg-white border'}">${f === 'all' ? 'Todas' : f === 'pending' ? 'Pendientes' : 'Hechas'}</button>`).join('')}
+                ${[
+                  { id: 'all', label: 'Todas' },
+                  { id: 'today', label: 'Hoy' },
+                  { id: 'pending', label: 'Pendientes' },
+                  { id: 'done', label: 'Hechas' }
+                ].map(f => `<button type="button" data-tf="${f.id}" class="task-filter-btn px-3.5 py-2 rounded-xl text-xs font-extrabold ${taskFilter === f.id ? 'bg-[#E30613] text-white' : 'bg-white border border-gray-200 text-gray-700'}">${f.label}</button>`).join('')}
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                ${filtered.length === 0 ? `<div class="md:col-span-2 bg-white rounded-3xl border border-dashed p-8 text-center text-sm text-gray-500">No hay tareas.</div>` : filtered.map(t => `<div class="bg-white rounded-2xl border p-4 flex items-start gap-3"><button type="button" data-toggle-task="${t.id}" class="w-7 h-7 rounded-lg border-2 flex items-center justify-center shrink-0 ${t.done ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-gray-300'}">${t.done ? '✓' : ''}</button><div class="flex-1"><div class="text-sm font-bold ${t.done ? 'line-through text-gray-400' : ''}">${escapeHtml(t.title)}</div><div class="flex gap-1.5 mt-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${priBadge[t.priority] || priBadge.media}">${t.priority}</span></div></div>${isManager() ? `<button type="button" data-del-task="${t.id}" class="text-gray-400 hover:text-[#B8000B] font-bold">✕</button>` : ''}</div>`).join('')}
+                ${filtered.length === 0 ? `<div class="md:col-span-2 bg-white rounded-3xl border border-dashed p-8 text-center text-sm text-gray-500">No hay tareas.</div>` : filtered.map(t => {
+                  const assignee = t.assignedTo === 'all' ? 'Todos' : (getEmp(t.assignedTo)?.name || '—');
+                  const isCarryover = !t.done && t.date && t.date < todayIso;
+                  return `<div class="bg-white rounded-2xl border p-4 flex items-start gap-3"><button type="button" data-toggle-task="${t.id}" class="w-7 h-7 rounded-lg border-2 flex items-center justify-center shrink-0 ${t.done ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-gray-300'}">${t.done ? '✓' : ''}</button><div class="flex-1 min-w-0"><div class="text-sm font-bold ${t.done ? 'line-through text-gray-400' : ''}">${escapeHtml(t.title)}</div><div class="flex flex-wrap items-center gap-1.5 mt-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${priBadge[t.priority] || priBadge.media}">${t.priority}</span><span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[10px] font-bold">${escapeHtml(assignee)}</span>${isCarryover ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Desde ${escapeHtml(t.date)}</span>` : (t.date ? `<span class="text-[10px] text-gray-400 font-mono">${escapeHtml(t.date)}</span>` : '')}</div></div>${isManager() ? `<button type="button" data-del-task="${t.id}" class="text-gray-400 hover:text-[#B8000B] font-bold">✕</button>` : ''}</div>`;
+                }).join('')}
               </div>
             </div>
           </div>`;
 
-        document.querySelectorAll('.task-date-btn').forEach(b => b.addEventListener('click', () => { taskDateFilter = b.dataset.tdf; renderTasks(container); }));
         document.querySelectorAll('.task-filter-btn').forEach(b => b.addEventListener('click', () => { taskFilter = b.dataset.tf; renderTasks(container); }));
         document.getElementById('form-add-task')?.addEventListener('submit', (e) => {
           e.preventDefault();
@@ -1740,14 +1951,15 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         document.querySelectorAll('[data-del-hour]').forEach(b => b.addEventListener('click', () => { data.hours = data.hours.filter(x => x.id !== b.dataset.delHour); safeSaveData(); renderHours(container); }));
       }
 
-      // ---------- VACACIONES ----------
+      // ---------- VACACIONES Y ASUNTOS PROPIOS (POR HORAS + DIFERIDO) ----------
       function renderVacations(container) {
         const emps = getStoreEmployees(true);
-        const allVacs = getStoreVacations().sort((a, b) => (a.requestedAt || 0) - (b.requestedAt || 0));
+        const allVacs = getStoreVacations().sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0));
         const myVacs = isManager() ? allVacs : allVacs.filter(v => v.employeeId === session.employeeId);
         const firstDay = new Date(vacCalYear, vacCalMonth, 1);
         const daysInMonth = new Date(vacCalYear, vacCalMonth + 1, 0).getDate();
         const startOffset = (firstDay.getDay() + 6) % 7;
+        const defaultEmpId = isManager() ? (emps[0]?.id || session.employeeId) : session.employeeId;
 
         container.innerHTML = `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -1759,9 +1971,13 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
                 ${Array.from({ length: daysInMonth }, (_, i) => {
                   const d = i + 1;
                   const iso = toIso(new Date(vacCalYear, vacCalMonth, d));
-                  const hits = allVacs.filter(v => iso >= v.startDate && iso <= v.endDate);
-                  return `<div class="min-h-[44px] rounded-xl border p-1 ${iso === toIso(todayDate()) ? 'neon-today' : 'border-gray-100 bg-gray-50/60'}"><div class="text-[11px] font-bold">${d}</div><div class="flex flex-wrap gap-0.5">${hits.slice(0,4).map(v => `<span class="w-2 h-2 rounded-full" style="background:${getColorHex(getEmp(v.employeeId)?.colorId)}"></span>`).join('')}</div></div>`;
+                  const hits = allVacs.filter(v => v.status !== 'rejected' && iso >= v.startDate && iso <= v.endDate);
+                  return `<div class="min-h-[44px] rounded-xl border p-1 ${iso === toIso(todayDate()) ? 'neon-today' : 'border-gray-100 bg-gray-50/60'}"><div class="text-[11px] font-bold">${d}</div><div class="flex flex-wrap gap-0.5">${hits.slice(0,4).map(v => `<span class="w-2 h-2 ${v.type === 'personal' ? 'rounded-sm ring-1 ring-purple-700' : 'rounded-full'}" style="background:${v.type === 'personal' ? '#7C3AED' : getColorHex(getEmp(v.employeeId)?.colorId)}"></span>`).join('')}</div></div>`;
                 }).join('')}
+              </div>
+              <div class="flex items-center gap-4 mt-3 text-[11px] text-gray-500 font-semibold">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#E30613]"></span> Vacaciones</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-purple-600"></span> Asuntos propios</span>
               </div>
             </div>
             <div class="lg:col-span-5 space-y-4">
@@ -1770,40 +1986,226 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
                 ${(isManager() ? emps : [getEmp(session.employeeId)].filter(Boolean)).map(e => {
                   const st = getVacStats(e.id);
                   const pst = getPersonalStats(e.id);
-                  return `<div class="space-y-1"><div class="flex justify-between text-xs"><span class="font-bold">${escapeHtml(e.name)}</span><span>Vac: <strong>${st.left}</strong>/${st.total} d</span></div><div class="w-full h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full" style="width:${st.pct}%;background:${getColorHex(e.colorId)}"></div></div>${pst.totalHours > 0 ? `<div class="text-[11px] text-purple-700 font-semibold">📋 Asuntos propios: ${pst.leftHours} h / ${pst.totalHours} h</div>` : ''}</div>`;
+                  return `<div class="space-y-1"><div class="flex justify-between text-xs"><span class="font-bold">${escapeHtml(e.name)}</span><span>Vac: <strong>${st.left}</strong>/${st.total} d</span></div><div class="w-full h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full" style="width:${st.pct}%;background:${getColorHex(e.colorId)}"></div></div>${pst.totalHours > 0 ? `<div class="text-[11px] text-purple-700 font-semibold">📋 Asuntos propios: <strong>${pst.leftHours} h</strong> / ${pst.totalHours} h (usado ${pst.usedHours} h)${pst.pendingCalcCount > 0 ? ` · <span class="text-amber-700">⏳ ${pst.pendingCalcCount} pend. horario</span>` : ''}${pst.freeDayReviewCount > 0 ? ` · <span class="text-red-700">⚠️ ${pst.freeDayReviewCount} en LIBRE</span>` : ''}</div>` : ''}</div>`;
                 }).join('')}
               </div>
               <div class="bg-white rounded-3xl border border-gray-200/80 p-5">
                 <h3 class="text-sm font-black mb-3">Añadir ausencia</h3>
                 <form id="form-add-vac" class="space-y-3">
                   ${isManager() ? `<select id="v-emp" class="w-full rounded-xl border px-3 py-2 text-sm font-semibold">${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select>` : ''}
-                  <div class="grid grid-cols-2 gap-2"><input id="v-start" type="date" required class="rounded-xl border px-3 py-2 text-sm" /><input id="v-end" type="date" required class="rounded-xl border px-3 py-2 text-sm" /></div>
+                  <div>
+                    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Tipo de ausencia</label>
+                    <select id="v-type" class="w-full rounded-xl border px-3 py-2 text-sm font-bold">
+                      <option value="vacation">🏖️ Vacaciones (por días)</option>
+                      <option value="personal">📋 Asuntos propios (por horas de turno)</option>
+                    </select>
+                  </div>
+                  <div id="v-range-wrap" class="grid grid-cols-2 gap-2">
+                    <input id="v-start" type="date" required class="rounded-xl border px-3 py-2 text-sm" />
+                    <input id="v-end" type="date" required class="rounded-xl border px-3 py-2 text-sm" />
+                  </div>
+                  <div id="v-personal-wrap" class="hidden space-y-2.5">
+                    <div>
+                      <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Fecha del asunto propio</label>
+                      <input id="v-p-date" type="date" class="w-full rounded-xl border px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Cálculo de horas</label>
+                      <select id="v-p-mode" class="w-full rounded-xl border px-3 py-2 text-sm font-bold">
+                        <option value="auto">Automático según horario del día (recomendado)</option>
+                        <option value="manual">Manual (forzar horas)</option>
+                      </select>
+                    </div>
+                    <div id="v-p-manual-box" class="hidden">
+                      <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Horas a descontar</label>
+                      <input id="v-p-hours" type="number" step="0.5" min="0.5" max="16" value="8" class="w-full rounded-xl border px-3 py-2 text-sm font-mono font-bold" />
+                    </div>
+                    <div id="v-p-preview" class="rounded-2xl bg-purple-50 border border-purple-200 px-3 py-2.5 text-xs text-purple-950 font-semibold"></div>
+                  </div>
                   <button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] text-white text-sm font-extrabold">Guardar</button>
                 </form>
               </div>
               <div class="bg-white rounded-3xl border border-gray-200/80 p-5 space-y-2">
-                ${myVacs.map(v => `<div class="border rounded-2xl p-3 flex items-center justify-between text-xs"><div><strong>${escapeHtml(getEmp(v.employeeId)?.name || '—')}</strong><div>${v.startDate} → ${v.endDate}</div></div><button type="button" data-vac-del="${v.id}" class="px-2 py-1 rounded-lg bg-red-50 text-[#B8000B] font-bold">✕</button></div>`).join('')}
+                <h3 class="text-sm font-black mb-2">Solicitudes y registros (${myVacs.length})</h3>
+                ${myVacs.length === 0 ? `<div class="text-xs text-gray-400 text-center py-4">No hay ausencias registradas.</div>` : myVacs.map(v => {
+                  const isPersonal = v.type === 'personal';
+                  const statusBadge = v.status === 'approved'
+                    ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Validado</span>'
+                    : v.status === 'rejected'
+                      ? '<span class="px-2 py-0.5 rounded-full bg-red-100 text-[#B8000B] text-[10px] font-black">Rechazado</span>'
+                      : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">Pendiente</span>';
+                  const detailText = isPersonal
+                    ? (v.pendingScheduleCalc
+                        ? `⏳ Pendiente de horario (${escapeHtml(v.startDate)})`
+                        : `${Number(v.hours ?? 0)} h · ${escapeHtml(v.startDate)}${v.shiftSnapshot ? ` · Turno: ${escapeHtml(v.shiftSnapshot)}` : ''}`)
+                    : `${v.startDate} → ${v.endDate} (${diffDaysInclusive(v.startDate, v.endDate)} d)`;
+                  return `<div class="border rounded-2xl p-3 flex items-center justify-between gap-2 text-xs ${v.needsFreeReview ? 'border-amber-400 bg-amber-50/60' : ''}">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <strong>${escapeHtml(getEmp(v.employeeId)?.name || '—')}</strong>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${isPersonal ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}">${isPersonal ? 'Asuntos propios' : 'Vacaciones'}</span>
+                        ${statusBadge}
+                      </div>
+                      <div class="text-gray-600 mt-0.5">${detailText}</div>
+                      ${v.needsFreeReview ? '<div class="text-[10px] font-bold text-amber-800 mt-0.5">⚠️ El turno de este día figura LIBRE; revisa si corresponde descontar horas.</div>' : ''}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      ${isManager() && v.status === 'pending' ? `<button type="button" data-vac-approve="${v.id}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold" title="Validar">✓</button><button type="button" data-vac-reject="${v.id}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold" title="Rechazar">!</button>` : ''}
+                      <button type="button" data-vac-del="${v.id}" class="px-2.5 py-1 rounded-lg bg-red-50 text-[#B8000B] font-bold">✕</button>
+                    </div>
+                  </div>`;
+                }).join('')}
               </div>
             </div>
           </div>`;
+
+        const vTypeEl = document.getElementById('v-type');
+        const vRangeWrap = document.getElementById('v-range-wrap');
+        const vPersonalWrap = document.getElementById('v-personal-wrap');
+        const vStartEl = document.getElementById('v-start');
+        const vEndEl = document.getElementById('v-end');
+        const vPDateEl = document.getElementById('v-p-date');
+        const vPModeEl = document.getElementById('v-p-mode');
+        const vPManualBox = document.getElementById('v-p-manual-box');
+        const vPPreview = document.getElementById('v-p-preview');
+        const vEmpEl = document.getElementById('v-emp');
+
+        const syncAbsenceFormUi = () => {
+          const isPersonal = vTypeEl?.value === 'personal';
+          vRangeWrap?.classList.toggle('hidden', isPersonal);
+          vPersonalWrap?.classList.toggle('hidden', !isPersonal);
+          if (vStartEl) vStartEl.required = !isPersonal;
+          if (vEndEl) vEndEl.required = !isPersonal;
+          if (vPDateEl) vPDateEl.required = isPersonal;
+          if (!isPersonal) return;
+
+          const empId = isManager() ? (vEmpEl?.value || defaultEmpId) : session.employeeId;
+          const iso = vPDateEl?.value || toIso(todayDate());
+          if (vPDateEl && !vPDateEl.value) vPDateEl.value = iso;
+          const mode = vPModeEl?.value || 'auto';
+          vPManualBox?.classList.toggle('hidden', mode !== 'manual');
+
+          const res = resolvePersonalHoursFromSchedule(empId, iso, currentStoreId());
+          if (mode === 'manual') {
+            const mh = parseFloat(document.getElementById('v-p-hours')?.value || '8') || 8;
+            vPPreview.textContent = `Modo manual: se descontarán ${mh} h al validar.`;
+          } else if (res.status === 'ok') {
+            vPPreview.textContent = `Horario detectado (${res.shift}): se descontarán ${res.hours} h al validar.`;
+          } else if (res.status === 'free') {
+            vPPreview.textContent = `El turno de ese día es LIBRE. Si lo validas, quedará marcado para revisión.`;
+          } else {
+            vPPreview.textContent = `Aún no hay horario subido para ese día. Se calculará y congelará automáticamente en cuanto subas el horario y lo valides.`;
+          }
+        };
+
+        vTypeEl?.addEventListener('change', syncAbsenceFormUi);
+        vEmpEl?.addEventListener('change', syncAbsenceFormUi);
+        vPDateEl?.addEventListener('change', syncAbsenceFormUi);
+        vPModeEl?.addEventListener('change', syncAbsenceFormUi);
+        document.getElementById('v-p-hours')?.addEventListener('input', syncAbsenceFormUi);
+        syncAbsenceFormUi();
 
         document.getElementById('vac-prev')?.addEventListener('click', () => { vacCalMonth--; if (vacCalMonth < 0) { vacCalMonth = 11; vacCalYear--; } renderVacations(container); });
         document.getElementById('vac-next')?.addEventListener('click', () => { vacCalMonth++; if (vacCalMonth > 11) { vacCalMonth = 0; vacCalYear++; } renderVacations(container); });
         document.getElementById('form-add-vac')?.addEventListener('submit', (e) => {
           e.preventDefault();
           const empId = isManager() ? document.getElementById('v-emp').value : session.employeeId;
-          const startDate = document.getElementById('v-start').value;
-          const endDate = document.getElementById('v-end').value;
+          const type = vTypeEl.value;
+          const status = isManager() ? 'approved' : 'pending';
+
+          if (type === 'personal') {
+            const date = vPDateEl.value;
+            if (!date) return;
+            const mode = vPModeEl.value || 'auto';
+            const manualHours = Math.max(0.25, parseFloat(document.getElementById('v-p-hours')?.value || '8') || 8);
+            const res = resolvePersonalHoursFromSchedule(empId, date, currentStoreId());
+
+            let hours = null;
+            let pendingScheduleCalc = false;
+            let needsFreeReview = false;
+            let hoursSource = 'schedule';
+
+            if (mode === 'manual') {
+              hours = manualHours;
+              hoursSource = 'manual';
+            } else if (status === 'approved') {
+              if (res.status === 'ok') {
+                hours = res.hours;
+              } else {
+                pendingScheduleCalc = true;
+                needsFreeReview = res.status === 'free';
+              }
+            } else {
+              pendingScheduleCalc = res.status !== 'ok';
+              if (res.status === 'ok') hours = res.hours;
+            }
+
+            data.vacations.push({
+              id: uid(),
+              storeId: currentStoreId(),
+              employeeId: empId,
+              type: 'personal',
+              startDate: date,
+              endDate: date,
+              hours,
+              hoursMode: mode,
+              hoursSource,
+              shiftSnapshot: res.status === 'ok' ? res.shift : '',
+              pendingScheduleCalc,
+              needsFreeReview,
+              status,
+              requestedAt: Date.now()
+            });
+            safeSaveData();
+            renderAll();
+            showToast(status === 'approved'
+              ? (pendingScheduleCalc ? 'Asunto propio validado (pendiente de horario)' : `Asunto propio validado (${hours} h)`)
+              : 'Solicitud de asunto propio enviada');
+            return;
+          }
+
+          const startDate = vStartEl.value;
+          const endDate = vEndEl.value;
           if (!startDate || !endDate || endDate < startDate) return;
-          data.vacations.push({ id: uid(), storeId: currentStoreId(), employeeId: empId, type: 'vacation', startDate, endDate, status: isManager() ? 'approved' : 'pending', requestedAt: Date.now() });
-          safeSaveData(); renderVacations(container); showToast('Ausencia guardada');
+          data.vacations.push({ id: uid(), storeId: currentStoreId(), employeeId: empId, type: 'vacation', startDate, endDate, status, requestedAt: Date.now() });
+          safeSaveData(); renderAll(); showToast('Ausencia guardada');
         });
-        document.querySelectorAll('[data-vac-del]').forEach(b => b.addEventListener('click', () => { data.vacations = data.vacations.filter(x => x.id !== b.dataset.vacDel); safeSaveData(); renderVacations(container); }));
+
+        document.querySelectorAll('[data-vac-approve]').forEach(b => b.addEventListener('click', () => {
+          const v = data.vacations.find(x => x.id === b.dataset.vacApprove);
+          if (!v) return;
+          v.status = 'approved';
+          if (v.type === 'personal' && v.hoursMode !== 'manual') {
+            const res = resolvePersonalHoursFromSchedule(v.employeeId, v.startDate, currentStoreId());
+            if (res.status === 'ok') {
+              v.hours = res.hours;
+              v.pendingScheduleCalc = false;
+              v.needsFreeReview = false;
+              v.hoursSource = 'schedule';
+              v.shiftSnapshot = res.shift;
+            } else {
+              v.pendingScheduleCalc = true;
+              v.needsFreeReview = res.status === 'free';
+            }
+          }
+          safeSaveData(); renderAll(); showToast('Ausencia validada');
+        }));
+        document.querySelectorAll('[data-vac-reject]').forEach(b => b.addEventListener('click', () => {
+          const v = data.vacations.find(x => x.id === b.dataset.vacReject);
+          if (!v) return;
+          v.status = 'rejected';
+          safeSaveData(); renderAll(); showToast('Ausencia rechazada', 'info');
+        }));
+        document.querySelectorAll('[data-vac-del]').forEach(b => b.addEventListener('click', () => { data.vacations = data.vacations.filter(x => x.id !== b.dataset.vacDel); safeSaveData(); renderAll(); }));
       }
 
       // ---------- HORARIOS ----------
       function renderSchedules(container) {
         const weeks = getStoreWeeks();
+        if (!weeks.length) {
+          container.innerHTML = `<div class="bg-white rounded-3xl border border-dashed p-8 text-center text-sm text-gray-500">No hay semanas configuradas todavía.</div>`;
+          return;
+        }
         if (!selectedWeekId || !weeks.some(w => w.id === selectedWeekId)) selectedWeekId = getAutoWeekId() || weeks[0]?.id;
         const week = weeks.find(w => w.id === selectedWeekId) || weeks[0];
         const emps = getStoreEmployees(true);
@@ -1869,70 +2271,71 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         document.querySelectorAll('[data-week-id]').forEach(b => b.addEventListener('click', () => { selectedWeekId = b.dataset.weekId; renderSchedules(container); }));
         document.getElementById('btn-print-week')?.addEventListener('click', () => window.print());
         document.getElementById('btn-shift-swap')?.addEventListener('click', () => {
-  const emps = getStoreEmployees(false);
-  const storeSwaps = (data.shiftSwaps || []).filter(s => s.storeId === currentStoreId());
-  if (!isManager()) {
-    openModal({
-      title: '🔄 Solicitar cambio de turno',
-      bodyHtml: `
-        <div class="space-y-3 text-xs">
-          <div><label class="font-bold text-gray-500">Día</label><select id="sw-date" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">${week.dates.map((d, i) => `<option value="${d}">${escapeHtml(week.dayLabels[i])} (${escapeHtml(week.rows?.[session.employeeId]?.shifts?.[i] || '-')})</option>`).join('')}</select></div>
-          <div><label class="font-bold text-gray-500">Con compañero</label><select id="sw-target" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">${emps.filter(e => e.id !== session.employeeId).map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select></div>
-        </div>`,
-      buttons: [
-        { text: 'Cancelar' },
-        {
-          text: 'Enviar solicitud',
-          className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
-          onClick: () => {
-            const targetId = document.getElementById('sw-target').value;
-            const date = document.getElementById('sw-date').value;
-            if (!Array.isArray(data.shiftSwaps)) data.shiftSwaps = [];
-            data.shiftSwaps.unshift({ id: uid(), storeId: currentStoreId(), weekId: week.id, date, fromEmpId: session.employeeId, toEmpId: targetId, status: 'pending', requestedAt: Date.now() });
-            safeSaveData(); showToast('Solicitud de cambio enviada');
+          const swapEmps = getStoreEmployees(false);
+          const storeSwaps = (data.shiftSwaps || []).filter(s => s.storeId === currentStoreId());
+          if (!isManager()) {
+            openModal({
+              title: '🔄 Solicitar cambio de turno',
+              bodyHtml: `
+                <div class="space-y-3 text-xs">
+                  <div><label class="font-bold text-gray-500">Día</label><select id="sw-date" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">${week.dates.map((d, i) => `<option value="${d}">${escapeHtml(week.dayLabels[i])} (${escapeHtml(week.rows?.[session.employeeId]?.shifts?.[i] || '-')})</option>`).join('')}</select></div>
+                  <div><label class="font-bold text-gray-500">Con compañero</label><select id="sw-target" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">${swapEmps.filter(e => e.id !== session.employeeId).map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select></div>
+                </div>`,
+              buttons: [
+                { text: 'Cancelar' },
+                {
+                  text: 'Enviar solicitud',
+                  className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+                  onClick: () => {
+                    const targetId = document.getElementById('sw-target').value;
+                    const date = document.getElementById('sw-date').value;
+                    if (!Array.isArray(data.shiftSwaps)) data.shiftSwaps = [];
+                    data.shiftSwaps.unshift({ id: uid(), storeId: currentStoreId(), weekId: week.id, date, fromEmpId: session.employeeId, toEmpId: targetId, status: 'pending', requestedAt: Date.now() });
+                    safeSaveData(); showToast('Solicitud de cambio enviada');
+                  }
+                }
+              ]
+            });
+          } else {
+            const listHtml = storeSwaps.length ? storeSwaps.map(sw => `
+              <div class="border rounded-2xl p-3 flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <strong>${escapeHtml(getEmp(sw.fromEmpId)?.name || '?')}</strong> ⇄ <strong>${escapeHtml(getEmp(sw.toEmpId)?.name || '?')}</strong>
+                  <div class="text-gray-500">${escapeHtml(sw.date)} · Estado: <strong>${sw.status}</strong></div>
+                </div>
+                ${sw.status === 'pending' ? `<div class="flex gap-1">
+                  <button type="button" data-sw-ok="${sw.id}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓</button>
+                  <button type="button" data-sw-no="${sw.id}" class="px-2.5 py-1 rounded-lg bg-red-100 text-[#B8000B] font-bold">✕</button>
+                </div>` : ''}
+              </div>`).join('') : '<p class="text-xs text-gray-500 text-center py-4">No hay solicitudes de cambio.</p>';
+            openModal({
+              title: '🔄 Cambios de turno',
+              bodyHtml: `<div class="space-y-2 max-h-[60vh] overflow-y-auto">${listHtml}</div>`,
+              buttons: [{ text: 'Cerrar' }]
+            });
+            document.querySelectorAll('[data-sw-ok]').forEach(b => b.addEventListener('click', () => {
+              const sw = data.shiftSwaps.find(x => x.id === b.dataset.swOk);
+              if (!sw) return;
+              const w = getStoreWeeks().find(x => x.id === sw.weekId) || week;
+              const idx = w.dates.indexOf(sw.date);
+              if (idx !== -1) {
+                if (!w.rows[sw.fromEmpId]) w.rows[sw.fromEmpId] = { shifts: Array(7).fill('-'), hours: '-' };
+                if (!w.rows[sw.toEmpId]) w.rows[sw.toEmpId] = { shifts: Array(7).fill('-'), hours: '-' };
+                const tmp = w.rows[sw.fromEmpId].shifts[idx];
+                w.rows[sw.fromEmpId].shifts[idx] = w.rows[sw.toEmpId].shifts[idx];
+                w.rows[sw.toEmpId].shifts[idx] = tmp;
+              }
+              sw.status = 'approved';
+              recalculatePendingPersonalAbsences(currentStoreId());
+              safeSaveData(); closeModal(); renderSchedules(container); showToast('Cambio aprobado y aplicado');
+            }));
+            document.querySelectorAll('[data-sw-no]').forEach(b => b.addEventListener('click', () => {
+              const sw = data.shiftSwaps.find(x => x.id === b.dataset.swNo);
+              if (sw) sw.status = 'rejected';
+              safeSaveData(); closeModal(); showToast('Cambio rechazado', 'info');
+            }));
           }
-        }
-      ]
-    });
-  } else {
-    const listHtml = storeSwaps.length ? storeSwaps.map(sw => `
-      <div class="border rounded-2xl p-3 flex items-center justify-between gap-2 text-xs">
-        <div>
-          <strong>${escapeHtml(getEmp(sw.fromEmpId)?.name || '?')}</strong> ⇄ <strong>${escapeHtml(getEmp(sw.toEmpId)?.name || '?')}</strong>
-          <div class="text-gray-500">${escapeHtml(sw.date)} · Estado: <strong>${sw.status}</strong></div>
-        </div>
-        ${sw.status === 'pending' ? `<div class="flex gap-1">
-          <button type="button" data-sw-ok="${sw.id}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓</button>
-          <button type="button" data-sw-no="${sw.id}" class="px-2.5 py-1 rounded-lg bg-red-100 text-[#B8000B] font-bold">✕</button>
-        </div>` : ''}
-      </div>`).join('') : '<p class="text-xs text-gray-500 text-center py-4">No hay solicitudes de cambio.</p>';
-    openModal({
-      title: '🔄 Cambios de turno',
-      bodyHtml: `<div class="space-y-2 max-h-[60vh] overflow-y-auto">${listHtml}</div>`,
-      buttons: [{ text: 'Cerrar' }]
-    });
-    document.querySelectorAll('[data-sw-ok]').forEach(b => b.addEventListener('click', () => {
-      const sw = data.shiftSwaps.find(x => x.id === b.dataset.swOk);
-      if (!sw) return;
-      const w = getStoreWeeks().find(x => x.id === sw.weekId) || week;
-      const idx = w.dates.indexOf(sw.date);
-      if (idx !== -1) {
-        if (!w.rows[sw.fromEmpId]) w.rows[sw.fromEmpId] = { shifts: Array(7).fill('-'), hours: '-' };
-        if (!w.rows[sw.toEmpId]) w.rows[sw.toEmpId] = { shifts: Array(7).fill('-'), hours: '-' };
-        const tmp = w.rows[sw.fromEmpId].shifts[idx];
-        w.rows[sw.fromEmpId].shifts[idx] = w.rows[sw.toEmpId].shifts[idx];
-        w.rows[sw.toEmpId].shifts[idx] = tmp;
-      }
-      sw.status = 'approved';
-      safeSaveData(); closeModal(); renderSchedules(container); showToast('Cambio aprobado y aplicado');
-    }));
-    document.querySelectorAll('[data-sw-no]').forEach(b => b.addEventListener('click', () => {
-      const sw = data.shiftSwaps.find(x => x.id === b.dataset.swNo);
-      if (sw) sw.status = 'rejected';
-      safeSaveData(); closeModal(); showToast('Cambio rechazado', 'info');
-    }));
-  }
-});
+        });
         document.getElementById('btn-ai-interpret')?.addEventListener('click', () => openAiScheduleModal(container));
         document.getElementById('btn-add-week')?.addEventListener('click', () => {
           const lastW = weeks[weeks.length - 1];
@@ -1975,6 +2378,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
               week.rows[empId].shifts[idx] = document.getElementById('modal-shift-input').value.trim() || '-';
               const sum = computeRowWeeklyHours(week.rows[empId].shifts);
               week.rows[empId].hours = sum !== null ? String(sum) : '-';
+              recalculatePendingPersonalAbsences(currentStoreId());
               safeSaveData(); renderSchedules(container);
             }}]
           });
@@ -2187,7 +2591,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           const start = (ev) => { ev.preventDefault(); drawing = true; hasDrawn = true; const p = getPos(ev); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
           const move = (ev) => { if (!drawing) return; ev.preventDefault(); const p = getPos(ev); ctx.lineTo(p.x, p.y); ctx.stroke(); };
           const end = () => { drawing = false; };
-          canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+          canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); window.addEventListener('mouseup', end, { once: false }); const cleanupSig = () => { window.removeEventListener('mouseup', end); document.getElementById('modal-close-btn')?.removeEventListener('click', cleanupSig); }; document.getElementById('modal-close-btn')?.addEventListener('click', cleanupSig);
           canvas.addEventListener('touchstart', start, { passive: false }); canvas.addEventListener('touchmove', move, { passive: false }); canvas.addEventListener('touchend', end);
           document.getElementById('tr-sig-clear')?.addEventListener('click', () => { ctx.clearRect(0, 0, canvas.width, canvas.height); hasDrawn = false; });
         });
@@ -2205,7 +2609,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
                 err.classList.remove('hidden');
                 return;
               }
-              delete data.tempRecords[storeId][monthKey];
+              if (data.tempRecords?.[storeId]?.[monthKey]) delete data.tempRecords[storeId][monthKey];
               safeSaveData(); closeModal(); renderTempRecords(container); showToast('Mes eliminado', 'info');
             }}]
           });
@@ -2283,6 +2687,10 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         }
         const msgs = data.chatMessages[storeId];
 
+        const maxTs = msgs.reduce((max, m) => Math.max(max, Number(m.ts || 0)), Date.now());
+        setChatLastRead(storeId, maxTs);
+        renderNav();
+
         container.innerHTML = `
           <div class="space-y-4 max-w-3xl mx-auto">
             <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4 space-y-3">
@@ -2306,12 +2714,16 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
             <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4 min-h-[300px] max-h-[55vh] overflow-y-auto space-y-2.5">
               ${msgs.length === 0 ? `<div class="text-center text-xs text-gray-400 py-12">No hay mensajes todavía.</div>` : msgs.map(m => {
                 const isMe = m.senderId === session.employeeId;
+                const senderEmp = getEmp(m.senderId) || (data.employees || []).find(e => e.storeId === storeId && normalizeName(e.name) === normalizeName(m.senderName));
+                const bubbleColor = getColorHex(senderEmp?.colorId);
+                const lightBg = isLightHex(bubbleColor);
+                const textColor = lightBg ? '#111827' : '#FFFFFF';
                 return `<div class="flex ${isMe ? 'justify-end' : 'justify-start'}">
-                  <div class="max-w-[82%] rounded-2xl px-3.5 py-2 text-xs ${isMe ? 'bg-[#E30613] text-white' : 'bg-gray-100 text-gray-900'}">
+                  <div class="max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-xs" style="background:${bubbleColor};color:${textColor}">
                     <div class="flex items-center justify-between gap-3 mb-0.5">
-                      <span class="font-black text-[10px] opacity-85">${escapeHtml(m.senderName)}</span>
-                      <span class="text-[10px] opacity-75">${formatRequestedAt(m.ts)}</span>
-                      ${isManager() ? `<button type="button" data-chat-del="${m.id}" class="font-black opacity-80 hover:opacity-100">✕</button>` : ''}
+                      <span class="font-black text-[10px] opacity-90">${escapeHtml(m.senderName)}</span>
+                      <span class="text-[10px] opacity-80">${formatRequestedAt(m.ts)}</span>
+                      ${isManager() ? `<button type="button" data-chat-del="${m.id}" class="font-black opacity-85 hover:opacity-100">✕</button>` : ''}
                     </div>
                     <div class="whitespace-pre-wrap break-words">${escapeHtml(m.text)}</div>
                   </div>
@@ -2336,7 +2748,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           safeSaveData(); renderChat(container);
         });
         document.getElementById('chat-btn-clear')?.addEventListener('click', () => {
-          openModal({ title: 'Vaciar chat', bodyHtml: '<p class="text-sm">¿Seguro que quieres borrar toda la conversación?</p>', buttons: [{ text: 'Cancelar' }, { text: 'Vaciar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#B8000B] text-white', onClick: () => { data.chatMessages[storeId] = []; safeSaveData(); renderChat(container); showToast('Chat vaciado', 'info'); } }] });
+          openModal({ title: 'Vaciar chat', bodyHtml: '<p class="text-sm">¿Seguro que quieres borrar toda la conversación?</p>', buttons: [{ text: 'Cancelar' }, { text: 'Vaciar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#B8000B] text-white', onClick: () => { data.chatMessages[storeId] = []; setChatLastRead(storeId, Date.now()); safeSaveData(); renderChat(container); showToast('Chat vaciado', 'info'); } }] });
         });
         document.querySelectorAll('[data-chat-del]').forEach(b => b.addEventListener('click', () => {
           data.chatMessages[storeId] = data.chatMessages[storeId].filter(m => m.id !== b.dataset.chatDel);
@@ -2347,7 +2759,9 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           const inp = document.getElementById('chat-input');
           const text = inp.value.trim();
           if (!text) return;
-          data.chatMessages[storeId].push({ id: uid(), senderId: session.employeeId, senderName: session.name, text, ts: Date.now() });
+          const nowTs = Date.now();
+          data.chatMessages[storeId].push({ id: uid(), senderId: session.employeeId, senderName: session.name, text, ts: nowTs });
+          setChatLastRead(storeId, nowTs);
           safeSaveData(); renderChat(container);
         });
       }
@@ -2388,7 +2802,10 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
                   <button type="button" id="btn-toggle-mgr-pin" class="px-3 py-1.5 rounded-xl bg-gray-100 text-xs font-bold">${mgrPinExpanded ? 'Ocultar' : 'Mostrar / Editar'}</button>
                 </div>
                 <form id="form-mgr-pin" class="${mgrPinExpanded ? 'flex' : 'hidden'} items-center gap-2 mt-3">
-                  <input id="mgr-new-pin" type="password" inputmode="numeric" maxlength="6" value="${escapeHtml(currentMgrPin)}" required class="flex-1 rounded-xl border px-3.5 py-2 text-sm font-mono font-bold tracking-widest" />
+                  <div class="relative flex-1">
+                    <input id="mgr-new-pin" type="${mgrPinVisible ? 'text' : 'password'}" inputmode="numeric" maxlength="6" value="${escapeHtml(currentMgrPin)}" required class="w-full rounded-xl border px-3.5 py-2 pr-10 text-sm font-mono font-bold tracking-widest" />
+                    <button type="button" id="btn-eye-mgr-pin" class="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-1 text-gray-500 hover:text-gray-900" aria-label="Ver u ocultar PIN">${mgrPinVisible ? '🙈' : '👁️'}</button>
+                  </div>
                   <button type="submit" class="px-4 py-2 rounded-xl bg-[#1F2937] text-white text-xs font-extrabold">Guardar</button>
                 </form>
               </div>
@@ -2458,14 +2875,21 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           data.companyInfo[storeId] = { ...getCompanyInfo(storeId), name: document.getElementById('co-name').value.trim() || s.name, cif: document.getElementById('co-cif').value.trim(), address: document.getElementById('co-address').value.trim(), phone: document.getElementById('co-phone').value.trim(), lat: Number.isFinite(latVal) ? latVal : null, lng: Number.isFinite(lngVal) ? lngVal : null, radiusMeters: Number.isFinite(radVal) && radVal >= 10 ? radVal : DEFAULT_GEOFENCE_RADIUS_METERS };
           safeSaveData(); showToast('Datos guardados');
         });
-        document.getElementById('btn-toggle-mgr-pin')?.addEventListener('click', () => { mgrPinExpanded = !mgrPinExpanded; renderTeam(container); });
+        document.getElementById('btn-toggle-mgr-pin')?.addEventListener('click', () => { mgrPinExpanded = !mgrPinExpanded; if (!mgrPinExpanded) mgrPinVisible = false; renderTeam(container); });
+        document.getElementById('btn-eye-mgr-pin')?.addEventListener('click', () => {
+          mgrPinVisible = !mgrPinVisible;
+          const inp = document.getElementById('mgr-new-pin');
+          const btn = document.getElementById('btn-eye-mgr-pin');
+          if (inp) inp.type = mgrPinVisible ? 'text' : 'password';
+          if (btn) btn.textContent = mgrPinVisible ? '🙈' : '👁️';
+        });
         document.getElementById('form-mgr-pin')?.addEventListener('submit', (e) => {
           e.preventDefault();
           const newPin = document.getElementById('mgr-new-pin').value.trim();
           if (!newPin) return;
           data.managerPins[storeId] = newPin;
           const mgr = getManagerEmp(); if (mgr) mgr.pin = newPin;
-          mgrPinExpanded = false; safeSaveData(); renderTeam(container); showToast('PIN actualizado');
+          mgrPinExpanded = false; mgrPinVisible = false; safeSaveData(); renderTeam(container); showToast('PIN actualizado');
         });
         document.querySelectorAll('[data-edit-emp]').forEach(btn => btn.addEventListener('click', () => {
           const emp = data.employees.find(x => x.id === btn.dataset.editEmp); if (!emp) return;
@@ -2485,7 +2909,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           });
         }));
         document.querySelectorAll('[data-del-emp]').forEach(btn => btn.addEventListener('click', () => { data.employees = data.employees.filter(x => x.id !== btn.dataset.delEmp); safeSaveData(); populateLoginSelects(); renderTeam(container); }));
-        document.getElementById('btn-backup-export')?.addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `suma_backup_${toIso(todayDate())}.json`; a.click(); });
+        document.getElementById('btn-backup-export')?.addEventListener('click', () => { const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = `suma_backup_${toIso(todayDate())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); });
         document.getElementById('input-backup-import')?.addEventListener('change', (e) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { try { data = normalizeDataShape(JSON.parse(ev.target.result)); safeSaveData(); populateLoginSelects(); renderAll(); showToast('Backup restaurado'); } catch (err) { showToast('JSON no válido', 'error'); } }; r.readAsText(f); });
       }
 
@@ -2506,6 +2930,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
       function renderNav() {
         const pendingVacs = getStoreVacations().filter(v => v.status === 'pending').length;
         const pendingTasks = getStoreTasks().filter(t => !t.done && (isManager() || t.assignedTo === 'all' || t.assignedTo === session.employeeId)).length;
+        const unreadChat = getUnreadChatCount(currentStoreId());
         const co = getCompanyInfo();
         const items = isManager()
           ? [
@@ -2515,7 +2940,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
               { id: 'schedules', label: 'Horarios', icon: '🗓️' },
               { id: 'tasks', label: 'Tareas', icon: '✅', badge: pendingTasks },
               { id: 'temp', label: 'Registros', icon: '🌡️' },
-              { id: 'chat', label: 'Chat', icon: '💬' },
+              { id: 'chat', label: 'Chat', icon: '💬', badge: unreadChat },
               { id: 'team', label: 'Equipo', icon: '👥' },
               ...(superAdminUnlocked ? [{ id: 'superadmin', label: 'Superadmin', icon: '👁️' }] : [])
             ]
@@ -2526,12 +2951,12 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
               { id: 'hours', label: 'Horas', icon: '🕒' },
               { id: 'vacations', label: 'Vacaciones', icon: '📅' },
               ...(co.showTempToEmployees ? [{ id: 'temp', label: 'Registros', icon: '🌡️' }] : []),
-              ...(co.chatEnabled ? [{ id: 'chat', label: 'Chat', icon: '💬' }] : [])
+              ...(co.chatEnabled ? [{ id: 'chat', label: 'Chat', icon: '💬', badge: unreadChat }] : [])
             ];
         const activeItem = items.find(i => i.id === activeTab) || items[0];
         document.getElementById('header-page-title').textContent = activeItem.label;
-        document.getElementById('desktop-nav').innerHTML = items.map(it => `<button type="button" data-nav-tab="${it.id}" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold ${activeTab === it.id ? 'bg-[#E30613] text-white' : 'text-gray-700 hover:bg-gray-100'}"><span class="flex items-center gap-2.5"><span>${it.icon}</span><span>${it.label}</span></span>${it.badge ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-[#B8000B]">${it.badge}</span>` : ''}</button>`).join('');
-        document.getElementById('mobile-nav').innerHTML = items.map(it => `<button type="button" data-nav-tab="${it.id}" class="relative flex flex-col items-center justify-center flex-1 py-1.5 px-1 rounded-xl ${activeTab === it.id ? 'text-[#E30613]' : 'text-gray-500'}"><span class="text-lg leading-none mb-0.5">${it.icon}</span><span class="text-[10px] font-extrabold truncate">${it.label}</span></button>`).join('');
+        document.getElementById('desktop-nav').innerHTML = items.map(it => `<button type="button" data-nav-tab="${it.id}" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold ${activeTab === it.id ? 'bg-[#E30613] text-white' : 'text-gray-700 hover:bg-gray-100'}"><span class="flex items-center gap-2.5"><span>${it.icon}</span><span>${it.label}</span></span>${it.badge ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === it.id ? 'bg-white text-[#E30613]' : 'bg-red-100 text-[#B8000B]'}">${it.badge}</span>` : ''}</button>`).join('');
+        document.getElementById('mobile-nav').innerHTML = items.map(it => `<button type="button" data-nav-tab="${it.id}" class="relative flex flex-col items-center justify-center flex-1 py-1.5 px-1 rounded-xl ${activeTab === it.id ? 'text-[#E30613]' : 'text-gray-500'}"><span class="relative text-lg leading-none mb-0.5">${it.icon}${it.badge ? `<span class="absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#E30613] text-white text-[9px] font-black flex items-center justify-center">${it.badge > 99 ? '99+' : it.badge}</span>` : ''}</span><span class="text-[10px] font-extrabold truncate">${it.label}</span></button>`).join('');
         document.querySelectorAll('[data-nav-tab]').forEach(btn => btn.addEventListener('click', () => { activeTab = btn.dataset.navTab; renderAll(); }));
       }
 
@@ -2559,7 +2984,13 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         else if (activeTab === 'superadmin' && isManager() && superAdminUnlocked) renderSuperAdmin(c);
       }
 
-      function enterApp() { document.getElementById('login-view').classList.add('hidden'); document.getElementById('main-view').classList.remove('hidden'); renderAll(); }
+      function enterApp() {
+        document.getElementById('login-view').classList.add('hidden');
+        document.getElementById('main-view').classList.remove('hidden');
+        if (recalculatePendingPersonalAbsences(currentStoreId(), { silent: true })) safeSaveData();
+        renderAll();
+        setTimeout(checkClockPopupReminder, 600);
+      }
       function logout() { safeClearSession(); session = null; superAdminUnlocked = false; roleSwitcherTabs?.classList.add('hidden'); tabRoleEmp.click(); document.getElementById('main-view').classList.add('hidden'); document.getElementById('login-view').classList.remove('hidden'); populateLoginSelects(); }
 
       setInterval(() => {
@@ -2567,6 +2998,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         const hhmm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
         const el = document.getElementById('live-clock-display');
         if (el) el.textContent = `${hhmm}:${String(now.getSeconds()).padStart(2,'0')}`;
+        if (now.getSeconds() === 0) { checkClockReminders(); checkClockPopupReminder(); }
       }, 1000);
 
       populateLoginSelects();
