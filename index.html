@@ -2251,15 +2251,212 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
         document.querySelectorAll('[data-week-id]').forEach(b => b.addEventListener('click', () => { selectedWeekId = b.dataset.weekId; renderSchedules(container); }));
         document.getElementById('btn-print-week')?.addEventListener('click', () => window.print());
         document.getElementById('btn-shift-swap')?.addEventListener('click', () => {
-          const swapEmps = getStoreEmployees(false), storeSwaps = (data.shiftSwaps || []).filter(s => s.storeId === currentStoreId());
+          const swapEmps = getStoreEmployees(true);
+          const storeSwaps = (data.shiftSwaps || []).filter(s => s.storeId === currentStoreId());
+
+          const renderRequestFormHtml = (defaultFromId) => {
+            const actorId = swapEmps.some(e => e.id === defaultFromId) ? defaultFromId : (swapEmps[0]?.id || session.employeeId);
+            const targets = swapEmps.filter(e => e.id !== actorId);
+            const shiftsForActor = week.rows?.[actorId]?.shifts || Array(7).fill('-');
+            return `
+              <div class="space-y-3 text-xs">
+                ${isManager() ? `
+                  <div>
+                    <label class="font-bold text-gray-500">Solicitar en nombre de / Como encargado</label>
+                    <select id="sw-from" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">
+                      ${swapEmps.map(e => `<option value="${e.id}" ${e.id === actorId ? 'selected' : ''}>${escapeHtml(e.name)}${e.isManager ? ' (Encargado)' : ''}</option>`).join('')}
+                    </select>
+                  </div>
+                ` : `<input id="sw-from" type="hidden" value="${escapeHtml(actorId)}" />`}
+                <div>
+                  <label class="font-bold text-gray-500">Día</label>
+                  <select id="sw-date" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">
+                    ${week.dates.map((d, i) => `<option value="${d}">${escapeHtml(week.dayLabels[i])} (${escapeHtml(shiftsForActor[i] || '-')})</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="font-bold text-gray-500">Con compañero</label>
+                  <select id="sw-target" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">
+                    ${targets.map(e => `<option value="${e.id}">${escapeHtml(e.name)}${e.isManager ? ' (Encargado)' : ''}</option>`).join('')}
+                  </select>
+                </div>
+                ${isManager() ? `
+                  <label class="flex items-center gap-2 font-bold text-gray-700 cursor-pointer">
+                    <input id="sw-auto-apply" type="checkbox" checked class="w-4 h-4 accent-[#16A34A]" />
+                    <span>Aplicar el cambio al cuadrante al instante</span>
+                  </label>
+                ` : ''}
+              </div>`;
+          };
+
+          const bindRequestFormEvents = (initialFromId) => {
+            const fromSel = document.getElementById('sw-from');
+            const dateSel = document.getElementById('sw-date');
+            const targetSel = document.getElementById('sw-target');
+            const refreshSelectors = () => {
+              const actorId = fromSel?.value || initialFromId;
+              const prevDate = dateSel?.value;
+              const prevTarget = targetSel?.value;
+              const shiftsForActor = week.rows?.[actorId]?.shifts || Array(7).fill('-');
+              if (dateSel) {
+                dateSel.innerHTML = week.dates.map((d, i) => `<option value="${d}">${escapeHtml(week.dayLabels[i])} (${escapeHtml(shiftsForActor[i] || '-')})</option>`).join('');
+                if (prevDate && week.dates.includes(prevDate)) dateSel.value = prevDate;
+              }
+              if (targetSel) {
+                const targets = swapEmps.filter(e => e.id !== actorId);
+                targetSel.innerHTML = targets.map(e => `<option value="${e.id}">${escapeHtml(e.name)}${e.isManager ? ' (Encargado)' : ''}</option>`).join('');
+                if (prevTarget && targets.some(e => e.id === prevTarget)) targetSel.value = prevTarget;
+              }
+            };
+            fromSel?.addEventListener('change', refreshSelectors);
+          };
+
+          const applySwapToSchedule = (sw) => {
+            const w = getStoreWeeks().find(x => x.id === sw.weekId) || week;
+            const idx = w.dates.indexOf(sw.date);
+            if (idx === -1) return;
+            if (!w.rows[sw.fromEmpId]) w.rows[sw.fromEmpId] = { shifts: Array(7).fill('-'), hours: '-' };
+            if (!w.rows[sw.toEmpId]) w.rows[sw.toEmpId] = { shifts: Array(7).fill('-'), hours: '-' };
+            const tmp = w.rows[sw.fromEmpId].shifts[idx];
+            w.rows[sw.fromEmpId].shifts[idx] = w.rows[sw.toEmpId].shifts[idx];
+            w.rows[sw.toEmpId].shifts[idx] = tmp;
+            [sw.fromEmpId, sw.toEmpId].forEach(id => {
+              const sum = computeRowWeeklyHours(w.rows[id].shifts);
+              w.rows[id].hours = sum !== null ? String(sum) : '-';
+            });
+          };
+
           if (!isManager()) {
-            openModal({ title: '🔄 Solicitar cambio de turno', bodyHtml: `<div class="space-y-3 text-xs"><div><label class="font-bold text-gray-500">Día</label><select id="sw-date" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">${week.dates.map((d, i) => `<option value="${d}">${escapeHtml(week.dayLabels[i])} (${escapeHtml(week.rows?.[session.employeeId]?.shifts?.[i] || '-')})</option>`).join('')}</select></div><div><label class="font-bold text-gray-500">Con compañero</label><select id="sw-target" class="w-full rounded-xl border px-3 py-2 font-bold mt-1">${swapEmps.filter(e => e.id !== session.employeeId).map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select></div></div>`, buttons: [{ text: 'Cancelar' }, { text: 'Enviar solicitud', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => { if (!Array.isArray(data.shiftSwaps)) data.shiftSwaps = []; data.shiftSwaps.unshift({ id: uid(), storeId: currentStoreId(), weekId: week.id, date: document.getElementById('sw-date').value, fromEmpId: session.employeeId, toEmpId: document.getElementById('sw-target').value, status: 'pending', requestedAt: Date.now() }); safeSaveData(); showToast('Solicitud de cambio enviada'); } }] });
-          } else {
-            const listHtml = storeSwaps.length ? storeSwaps.map(sw => `<div class="border rounded-2xl p-3 flex items-center justify-between gap-2 text-xs"><div><strong>${escapeHtml(getEmp(sw.fromEmpId)?.name || '?')}</strong> ⇄ <strong>${escapeHtml(getEmp(sw.toEmpId)?.name || '?')}</strong><div class="text-gray-500">${escapeHtml(sw.date)} · Estado: <strong>${sw.status}</strong></div></div>${sw.status === 'pending' ? `<div class="flex gap-1"><button type="button" data-sw-ok="${sw.id}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓</button><button type="button" data-sw-no="${sw.id}" class="px-2.5 py-1 rounded-lg bg-red-100 text-[#B8000B] font-bold">✕</button></div>` : ''}</div>`).join('') : '<p class="text-xs text-gray-500 text-center py-4">No hay solicitudes de cambio.</p>';
-            openModal({ title: '🔄 Cambios de turno', bodyHtml: `<div class="space-y-2 max-h-[60vh] overflow-y-auto">${listHtml}</div>`, buttons: [{ text: 'Cerrar' }] });
-            document.querySelectorAll('[data-sw-ok]').forEach(b => b.addEventListener('click', () => { const sw = data.shiftSwaps.find(x => x.id === b.dataset.swOk); if (!sw) return; const w = getStoreWeeks().find(x => x.id === sw.weekId) || week, idx = w.dates.indexOf(sw.date); if (idx !== -1) { if (!w.rows[sw.fromEmpId]) w.rows[sw.fromEmpId] = { shifts: Array(7).fill('-'), hours: '-' }; if (!w.rows[sw.toEmpId]) w.rows[sw.toEmpId] = { shifts: Array(7).fill('-'), hours: '-' }; const tmp = w.rows[sw.fromEmpId].shifts[idx]; w.rows[sw.fromEmpId].shifts[idx] = w.rows[sw.toEmpId].shifts[idx]; w.rows[sw.toEmpId].shifts[idx] = tmp; } sw.status = 'approved'; recalculatePendingPersonalAbsences(currentStoreId()); safeSaveData(); closeModal(); renderSchedules(container); showToast('Cambio aprobado y aplicado'); }));
-            document.querySelectorAll('[data-sw-no]').forEach(b => b.addEventListener('click', () => { const sw = data.shiftSwaps.find(x => x.id === b.dataset.swNo); if (sw) sw.status = 'rejected'; safeSaveData(); closeModal(); showToast('Cambio rechazado', 'info'); }));
+            const defaultActor = swapEmps.some(e => e.id === session.employeeId) ? session.employeeId : (swapEmps[0]?.id || '');
+            openModal({
+              title: '🔄 Solicitar cambio de turno',
+              bodyHtml: renderRequestFormHtml(defaultActor),
+              buttons: [
+                { text: 'Cancelar' },
+                {
+                  text: 'Enviar solicitud',
+                  className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+                  onClick: () => {
+                    if (!Array.isArray(data.shiftSwaps)) data.shiftSwaps = [];
+                    const fromEmpId = document.getElementById('sw-from')?.value || session.employeeId;
+                    const toEmpId = document.getElementById('sw-target')?.value;
+                    if (!toEmpId || toEmpId === fromEmpId) { showToast('Elige un compañero distinto', 'warning'); return; }
+                    data.shiftSwaps.unshift({
+                      id: uid(), storeId: currentStoreId(), weekId: week.id,
+                      date: document.getElementById('sw-date').value,
+                      fromEmpId, toEmpId, status: 'pending', requestedAt: Date.now()
+                    });
+                    safeSaveData({ immediate: true });
+                    showToast('Solicitud de cambio enviada');
+                  }
+                }
+              ]
+            });
+            bindRequestFormEvents(defaultActor);
+            return;
           }
+
+          const listHtml = storeSwaps.length
+            ? storeSwaps.map(sw => `
+                <div class="border rounded-2xl p-3 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <strong>${escapeHtml(getEmp(sw.fromEmpId)?.name || '?')}</strong> ⇄ <strong>${escapeHtml(getEmp(sw.toEmpId)?.name || '?')}</strong>
+                    <div class="text-gray-500">${escapeHtml(sw.date)} · Estado: <strong>${escapeHtml(sw.status)}</strong></div>
+                  </div>
+                  ${sw.status === 'pending' ? `
+                    <div class="flex gap-1">
+                      <button type="button" data-sw-ok="${sw.id}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓</button>
+                      <button type="button" data-sw-no="${sw.id}" class="px-2.5 py-1 rounded-lg bg-red-100 text-[#B8000B] font-bold">✕</button>
+                    </div>
+                  ` : ''}
+                </div>`).join('')
+            : '<p class="text-xs text-gray-500 text-center py-4">No hay solicitudes de cambio.</p>';
+
+          openModal({
+            title: '🔄 Cambios de turno',
+            bodyHtml: `
+              <div class="space-y-3">
+                <div class="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 rounded-2xl text-xs font-extrabold">
+                  <button type="button" id="sw-tab-list" class="py-2 rounded-xl bg-white text-[#1F2937] shadow-xs">Solicitudes (${storeSwaps.length})</button>
+                  <button type="button" id="sw-tab-new" class="py-2 rounded-xl text-gray-600">Pedir cambio</button>
+                </div>
+                <div id="sw-panel-list" class="space-y-2 max-h-[55vh] overflow-y-auto">${listHtml}</div>
+                <div id="sw-panel-new" class="hidden">${renderRequestFormHtml(session.employeeId)}</div>
+              </div>`,
+            buttons: [
+              { text: 'Cerrar' },
+              {
+                id: 'sw-btn-submit',
+                text: 'Crear cambio',
+                className: 'hidden px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+                close: false,
+                onClick: () => {
+                  const fromEmpId = document.getElementById('sw-from')?.value || session.employeeId;
+                  const toEmpId = document.getElementById('sw-target')?.value;
+                  const date = document.getElementById('sw-date')?.value;
+                  const autoApply = !!document.getElementById('sw-auto-apply')?.checked;
+                  if (!toEmpId || toEmpId === fromEmpId) { showToast('Elige dos personas distintas', 'warning'); return; }
+                  if (!Array.isArray(data.shiftSwaps)) data.shiftSwaps = [];
+                  const sw = {
+                    id: uid(), storeId: currentStoreId(), weekId: week.id, date,
+                    fromEmpId, toEmpId, status: autoApply ? 'approved' : 'pending',
+                    requestedAt: Date.now(), requestedByManager: true
+                  };
+                  if (autoApply) applySwapToSchedule(sw);
+                  data.shiftSwaps.unshift(sw);
+                  recalculatePendingPersonalAbsences(currentStoreId());
+                  safeSaveData({ immediate: true });
+                  closeModal();
+                  renderSchedules(container);
+                  showToast(autoApply ? 'Cambio aplicado al cuadrante' : 'Solicitud creada');
+                }
+              }
+            ]
+          });
+
+          const tabList = document.getElementById('sw-tab-list');
+          const tabNew = document.getElementById('sw-tab-new');
+          const panelList = document.getElementById('sw-panel-list');
+          const panelNew = document.getElementById('sw-panel-new');
+          const footerBtns = document.querySelectorAll('#modal-footer button');
+          const submitBtn = footerBtns[footerBtns.length - 1];
+
+          tabList?.addEventListener('click', () => {
+            tabList.className = 'py-2 rounded-xl bg-white text-[#1F2937] shadow-xs';
+            tabNew.className = 'py-2 rounded-xl text-gray-600';
+            panelList.classList.remove('hidden');
+            panelNew.classList.add('hidden');
+            submitBtn?.classList.add('hidden');
+          });
+          tabNew?.addEventListener('click', () => {
+            tabNew.className = 'py-2 rounded-xl bg-white text-[#1F2937] shadow-xs';
+            tabList.className = 'py-2 rounded-xl text-gray-600';
+            panelNew.classList.remove('hidden');
+            panelList.classList.add('hidden');
+            submitBtn?.classList.remove('hidden');
+          });
+
+          bindRequestFormEvents(session.employeeId);
+
+          document.querySelectorAll('[data-sw-ok]').forEach(b => b.addEventListener('click', () => {
+            const sw = data.shiftSwaps.find(x => x.id === b.dataset.swOk);
+            if (!sw) return;
+            applySwapToSchedule(sw);
+            sw.status = 'approved';
+            recalculatePendingPersonalAbsences(currentStoreId());
+            safeSaveData({ immediate: true });
+            closeModal();
+            renderSchedules(container);
+            showToast('Cambio aprobado y aplicado');
+          }));
+          document.querySelectorAll('[data-sw-no]').forEach(b => b.addEventListener('click', () => {
+            const sw = data.shiftSwaps.find(x => x.id === b.dataset.swNo);
+            if (sw) sw.status = 'rejected';
+            safeSaveData({ immediate: true });
+            closeModal();
+            renderSchedules(container);
+            showToast('Cambio rechazado', 'info');
+          }));
         });
         document.getElementById('btn-ai-interpret')?.addEventListener('click', () => openAiScheduleModal(container));
         document.getElementById('btn-add-week')?.addEventListener('click', () => {
