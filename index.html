@@ -765,10 +765,11 @@ function mergeClockSignoffsById(localSignoffs, remoteSignoffs, deletedList = [])
           try { localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data)); } catch (e) {}
           if (changed) safeSaveData();
           populateLoginSelects();
-          if (session) {
-            notifyOnRemoteUpdate(prevData, data);
-            if (allowClockRefresh || activeTab !== 'clock' || !isClockSaving) renderAll();
-          }
+          const modalOpen = !document.getElementById('modal-overlay')?.classList.contains('hidden');
+if (session) {
+  notifyOnRemoteUpdate(prevData, data);
+  if (!modalOpen && (allowClockRefresh || activeTab !== 'clock' || !isClockSaving)) renderAll();
+}
           setSyncStatus('synced');
         } finally {
           isApplyingRemote = false;
@@ -1248,8 +1249,8 @@ function mergeClockSignoffsById(localSignoffs, remoteSignoffs, deletedList = [])
         const weeks = getStoreWeeks();
         const activeWeek = weeks.find(w => w.id === selectedWeekId) || weeks[0];
         const savedKey = (() => { try { return localStorage.getItem(STORAGE_GEMINI_KEY) || ''; } catch (e) { return ''; } })();
-        const curMonth = todayDate().getMonth() + 1;
-        const curYear = todayDate().getFullYear();
+        const defaultStartIso = activeWeek?.dates?.[0] || toIso(getMonday(todayDate()));
+        const defaultEndIso = activeWeek?.dates?.[6] || toIso(new Date(parseIso(defaultStartIso).getTime() + 6 * 86400000));
 
         const aiPrompt = `Eres un OCR exacto de cuadrantes de horarios de supermercados SUMA.
 Lee TODAS las tablas semanales de la imagen de arriba a abajo.
@@ -1265,6 +1266,7 @@ REGLAS:
   - Respeta exactamente las horas en rojo o cursiva (no redondees ni cambies minutos).
 5. Columna HORAS: copia el texto exacto (ej: "33", "40", "32.5+1.5").
 6. Cada fila DEBE tener exactamente 7 elementos en "shifts" (Lunes a Domingo).
+7. Fechas reales de esta semana: ${defaultStartIso} a ${defaultEndIso} (respeta si cruza de mes o de año).
 
 DEVUELVE SOLO JSON VÁLIDO (sin markdown):
 {
@@ -1288,20 +1290,18 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           bodyHtml: `
             <div class="space-y-4">
               <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 leading-relaxed">
-                Elige el <strong>Mes y Año</strong> del cuadrante. Aunque la foto solo ponga <em>L 7, M 8...</em>, la app calculará las fechas reales (<strong>día/mes</strong>).
+                Elige el <strong>Inicio y Fin (día/mes)</strong> del cuadrante. Aunque la foto solo ponga <em>L 7, M 8...</em>, la app calculará las fechas reales.
               </div>
               <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Mes</label>
-                  <select id="ai-month" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs font-bold">
-                    ${MONTHS_FULL.map((m, idx) => `<option value="${idx + 1}" ${idx + 1 === curMonth ? 'selected' : ''}>${m}</option>`).join('')}
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Año</label>
-                  <input id="ai-year" type="number" min="2024" max="2035" value="${curYear}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs font-bold" />
-                </div>
-              </div>
+  <div>
+    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Inicio (día/mes)</label>
+    <input id="ai-start-date" type="date" value="${escapeHtml(defaultStartIso)}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs font-bold" />
+  </div>
+  <div>
+    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Fin (día/mes)</label>
+    <input id="ai-end-date" type="date" value="${escapeHtml(defaultEndIso)}" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs font-bold" />
+  </div>
+</div>
               <div class="space-y-2">
                 <label class="block text-[11px] font-bold uppercase text-gray-500">Gemini API Key</label>
                 <div class="flex gap-2">
@@ -1325,13 +1325,11 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
               className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] hover:bg-[#B8000B] text-white',
               close: false,
               onClick: () => {
-                const raw = document.getElementById('ai-json-input').value.trim();
-                const selM = parseInt(document.getElementById('ai-month').value, 10) || curMonth;
-                const selY = parseInt(document.getElementById('ai-year').value, 10) || curYear;
-                if (!raw) { showToast('Pega el JSON o usa «Leer foto ahora»', 'warning'); return; }
-                applyAiScheduleJson(raw, activeWeek, container, selM, selY);
-              }
-            }
+                const startIso = document.getElementById('ai-start-date')?.value || defaultStartIso;
+const endIso = document.getElementById('ai-end-date')?.value || defaultEndIso;
+if (!raw) { showToast('Pega el JSON o usa «Leer foto ahora»', 'warning'); return; }
+applyAiScheduleJson(raw, activeWeek, container, startIso, endIso);
+            }}
           ]
         });
 
@@ -1342,8 +1340,8 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         document.getElementById('btn-ai-run-vision')?.addEventListener('click', async () => {
           const statusEl = document.getElementById('ai-status-msg');
           const key = document.getElementById('ai-gemini-key').value.trim();
-          const selM = parseInt(document.getElementById('ai-month').value, 10) || curMonth;
-          const selY = parseInt(document.getElementById('ai-year').value, 10) || curYear;
+          const startIso = document.getElementById('ai-start-date')?.value || defaultStartIso;
+const endIso = document.getElementById('ai-end-date')?.value || defaultEndIso;
           if (!activeWeek?.imageUrl) { statusEl.className = 'text-xs font-bold text-[#B8000B]'; statusEl.textContent = 'Primero sube una foto del cuadrante.'; return; }
           if (!key) { statusEl.className = 'text-xs font-bold text-[#B8000B]'; statusEl.textContent = 'Introduce tu Gemini API Key.'; return; }
           try { localStorage.setItem(STORAGE_GEMINI_KEY, key); } catch (e) {}
@@ -1374,7 +1372,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
             const json = await resp.json();
             const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
             document.getElementById('ai-json-input').value = text;
-            applyAiScheduleJson(text, activeWeek, container, selM, selY);
+            applyAiScheduleJson(text, activeWeek, container, startIso, endIso);
           } catch (err) {
             statusEl.className = 'text-xs font-bold text-[#B8000B]';
             statusEl.textContent = err.message || 'No se pudo interpretar la foto.';
@@ -1382,7 +1380,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         });
       }
 
-      function applyAiScheduleJson(rawText, fallbackWeek, container, selMonth, selYear) {
+      function applyAiScheduleJson(rawText, fallbackWeek, container, startIso, endIso) {
         try {
           const clean = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
           const parsed = JSON.parse(clean);
@@ -1396,20 +1394,22 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
             if (!Array.isArray(wData.rows) || !wData.rows.length) return;
             let targetWeek = storeWeeks[wIdx] || fallbackWeek;
             if (!targetWeek) { targetWeek = { id: uid(), label: wData.label || `Semana ${storeWeeks.length + 1}`, dates: [], dayLabels: [], imageUrl: '', rows: {} }; storeWeeks.push(targetWeek); }
-            if (Array.isArray(wData.dayLabels) && wData.dayLabels.length === 7 && selMonth && selYear) {
-              const firstNumMatch = String(wData.dayLabels[0]).match(/\d{1,2}/);
-              if (firstNumMatch) {
-                const startDay = parseInt(firstNumMatch[0], 10);
-                const startDate = new Date(selYear, selMonth - 1, startDay);
-                if (!isNaN(startDate.getTime())) {
-                  const newDates = [], newLabels = [];
-                  for (let i = 0; i < 7; i++) { const cur = new Date(startDate); cur.setDate(startDate.getDate() + i); newDates.push(toIso(cur)); newLabels.push(`${dayShort[i]} ${cur.getDate()}/${String(cur.getMonth() + 1).padStart(2, '0')}`); }
-                  const endDate = new Date(startDate); endDate.setDate(startDate.getDate() + 6);
-                  targetWeek.dates = newDates; targetWeek.dayLabels = newLabels;
-                  targetWeek.label = `L ${startDate.getDate()}/${String(startDate.getMonth() + 1).padStart(2, '0')} - D ${endDate.getDate()}/${String(endDate.getMonth() + 1).padStart(2, '0')}`;
-                }
-              }
-            }
+          const baseStart = startIso ? parseIso(startIso) : (targetWeek.dates?.[0] ? parseIso(targetWeek.dates[0]) : null);
+if (baseStart && !isNaN(baseStart.getTime())) {
+  const refStart = new Date(baseStart.getFullYear(), baseStart.getMonth(), baseStart.getDate() + wIdx * 7);
+  const newDates = [], newLabels = [];
+  for (let i = 0; i < 7; i++) {
+    const cur = new Date(refStart.getFullYear(), refStart.getMonth(), refStart.getDate() + i);
+    newDates.push(toIso(cur));
+    newLabels.push(`${dayShort[i]} ${cur.getDate()}/${String(cur.getMonth() + 1).padStart(2, '0')}`);
+  }
+  const refEnd = (wIdx === 0 && endIso) ? parseIso(endIso) : new Date(refStart.getFullYear(), refStart.getMonth(), refStart.getDate() + 6);
+  const safeEnd = (refEnd && !isNaN(refEnd.getTime())) ? refEnd : new Date(refStart.getFullYear(), refStart.getMonth(), refStart.getDate() + 6);
+  targetWeek.dates = newDates;
+  targetWeek.dayLabels = newLabels;
+  targetWeek.label = `L ${refStart.getDate()}/${String(refStart.getMonth() + 1).padStart(2, '0')} - D ${safeEnd.getDate()}/${String(safeEnd.getMonth() + 1).padStart(2, '0')}`;
+}
+            
             const usedEmpIds = new Set();
             wData.rows.forEach(item => {
               const norm = normalizeName(item.name || item.empleado || '');
@@ -1869,16 +1869,20 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
         const priBadge = { alta: 'bg-red-100 text-[#B8000B]', media: 'bg-amber-100 text-[#D97706]', baja: 'bg-gray-100 text-gray-600' };
 
         container.innerHTML = `
-          <div class="${isManager() ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}">
-            ${isManager() ? `<div class="lg:col-span-4 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5"><h3 class="text-sm font-black mb-3">Nueva tarea</h3><form id="form-add-task" class="space-y-3"><input id="t-title" type="text" required placeholder="Ej. Revisar lineales" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm" /><div class="grid grid-cols-2 gap-2.5"><select id="t-assign" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold"><option value="all">Todos</option>${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select><select id="t-pri" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold"><option value="alta">Alta</option><option value="media" selected>Media</option><option value="baja">Baja</option></select></div><div class="grid grid-cols-2 gap-2.5"><input id="t-date" type="date" value="${todayIso}" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" /><input id="t-time" type="time" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" /></div><p class="text-[11px] text-gray-500">Las tareas pendientes se mantienen en <strong>Hoy</strong> hasta marcarlas como hechas.</p><button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] text-white text-sm font-extrabold">Subir tarea</button></form></div>` : ''}
-            <div class="${isManager() ? 'lg:col-span-8 space-y-4' : 'space-y-4'}">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  ${[{ id: 'all', label: 'Todas' }, { id: 'today', label: 'Hoy' }, { id: 'pending', label: 'Pendientes' }, { id: 'done', label: 'Hechas' }].map(f => `<button type="button" data-tf="${f.id}" class="task-filter-btn px-3.5 py-2 rounded-xl text-xs font-extrabold ${taskFilter === f.id ? 'bg-[#E30613] text-white' : 'bg-white border border-gray-200 text-gray-700'}">${f.label}</button>`).join('')}
-                </div>
-                ${overdueCount > 0 ? `<span class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-xs font-extrabold">⏳ ${overdueCount} atrasada${overdueCount === 1 ? '' : 's'}</span>` : ''}
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-4">
+            
+            <div class="space-y-4">
+              
+                <div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="flex flex-wrap items-center gap-2">
+    ${[{ id: 'all', label: 'Todas' }, { id: 'today', label: 'Hoy' }, { id: 'pending', label: 'Pendientes' }, { id: 'done', label: 'Hechas' }].map(f => `<button type="button" data-tf="${f.id}" class="task-filter-btn px-3.5 py-2 rounded-xl text-xs font-extrabold ${taskFilter === f.id ? 'bg-[#E30613] text-white' : 'bg-white border border-gray-200 text-gray-700'}">${f.label}</button>`).join('')}
+
+  <div class="flex flex-wrap items-center gap-2">
+    ${overdueCount > 0 ? `<span class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-xs font-extrabold">⏳ ${overdueCount} atrasada${overdueCount === 1 ? '' : 's'}</span>` : ''}
+    ${isManager() ? `<button type="button" id="btn-open-add-task" class="px-3.5 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold">+ Nueva tarea</button>` : ''}
+  </div>
+</div>
+              <div class="w-full grid grid-cols-1 md:grid-cols-2 gap-3">
                 ${filtered.length === 0 ? `<div class="md:col-span-2 bg-white rounded-3xl border border-dashed p-8 text-center text-sm text-gray-500">No hay tareas.</div>` : filtered.map(t => {
                   const assignee = t.assignedTo === 'all' ? 'Todos' : (getEmp(t.assignedTo)?.name || '—');
                   const isCarryover = !t.done && t.date && t.date < todayIso;
@@ -1892,11 +1896,57 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
           </div>`;
 
         document.querySelectorAll('.task-filter-btn').forEach(b => b.addEventListener('click', () => { taskFilter = b.dataset.tf; renderTasks(container); }));
-        document.getElementById('form-add-task')?.addEventListener('submit', (e) => {
-          e.preventDefault();
-          data.tasks.unshift({ id: uid(), storeId: currentStoreId(), title: document.getElementById('t-title').value.trim(), assignedTo: document.getElementById('t-assign').value, priority: document.getElementById('t-pri').value, date: document.getElementById('t-date').value || todayIso, time: document.getElementById('t-time').value || '', done: false });
-          safeSaveData(); renderAll(); showToast('Tarea subida');
-        });
+        document.getElementById('btn-open-add-task')?.addEventListener('click', () => {
+  openModal({
+    title: 'Nueva tarea',
+    bodyHtml: `
+      <div class="space-y-3">
+        <input id="t-title" type="text" required placeholder="Ej. Revisar lineales" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <select id="t-assign" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold">
+            <option value="all">Todos</option>
+            ${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}
+          </select>
+          <select id="t-pri" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold">
+            <option value="alta">Alta</option>
+            <option value="media" selected>Media</option>
+            <option value="baja">Baja</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <input id="t-date" type="date" value="${todayIso}" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+          <input id="t-time" type="time" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        </div>
+        <p class="text-[11px] text-gray-500">Las tareas pendientes se mantienen en <strong>Hoy</strong> hasta marcarlas como hechas.</p>
+      </div>`,
+    buttons: [
+      { text: 'Cancelar' },
+      {
+        text: 'Subir tarea',
+        className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+        close: false,
+        onClick: () => {
+          const title = document.getElementById('t-title')?.value.trim();
+          if (!title) { showToast('Escribe un título para la tarea', 'warning'); return; }
+          data.tasks.unshift({
+            id: uid(),
+            storeId: currentStoreId(),
+            title,
+            assignedTo: document.getElementById('t-assign').value,
+            priority: document.getElementById('t-pri').value,
+            date: document.getElementById('t-date').value || todayIso,
+            time: document.getElementById('t-time').value || '',
+            done: false
+          });
+          safeSaveData({ immediate: true });
+          closeModal();
+          renderAll();
+          showToast('Tarea subida');
+        }
+      }
+    ]
+  });
+});
         document.querySelectorAll('[data-toggle-task]').forEach(b => b.addEventListener('click', () => {
           const t = data.tasks.find(x => x.id === b.dataset.toggleTask);
           if (!t) return;
@@ -1925,19 +1975,101 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
         const fmtDelta = (d) => `${d > 0 ? '+' : ''}${d} h`;
 
         container.innerHTML = `
-          <div class="${isManager() ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}">
-            ${isManager() ? `<div class="lg:col-span-4 space-y-4"><div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5"><h3 class="text-sm font-black mb-3">Registrar horas (+ / -)</h3><form id="form-add-hour" class="space-y-3"><select id="h-emp" required class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold">${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select><div class="grid grid-cols-2 gap-2.5"><input id="h-date" type="date" value="${toIso(todayDate())}" required class="rounded-xl border border-gray-300 px-3 py-2 text-sm" /><input id="h-delta" type="number" step="0.25" required placeholder="1.5 o -1" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold" /></div><input id="h-reason" type="text" required placeholder="Motivo" class="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-sm" /><button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] text-white text-sm font-extrabold">Guardar movimiento</button></form></div><div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4"><label class="flex items-center justify-between gap-3 cursor-pointer"><span class="text-xs font-bold text-gray-700">Mostrar horas de todo el equipo a los empleados</span><input id="toggle-show-all-hours" type="checkbox" ${company.showAllHoursToEmployees ? 'checked' : ''} class="w-5 h-5 accent-[#E30613]" /></label></div></div>` : ''}
-            <div class="${isManager() ? 'lg:col-span-8 space-y-4' : 'space-y-4'}">
+          <div class="w-full space-y-4">
+            ${isManager() ? `<div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4 flex flex-wrap items-center justify-between gap-3"><label class="flex items-center gap-3 cursor-pointer"><span class="text-xs font-bold text-gray-700">Mostrar horas de todo el equipo a los empleados</span><input id="toggle-show-all-hours" type="checkbox" ${company.showAllHoursToEmployees ? 'checked' : ''} class="w-5 h-5 accent-[#E30613]" /></label><button type="button" id="btn-open-add-hour" class="px-3.5 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold shrink-0">+ Registrar horas</button></div>` : ''}
+            <div class="w-full space-y-4">
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${balances.map(({ emp, total }) => `<div class="bg-white rounded-2xl border p-3.5 flex items-center justify-between gap-2"><div><div class="text-[11px] font-bold text-gray-500">${escapeHtml(emp.name)}</div><div class="text-lg font-black ${total > 0 ? 'text-[#16A34A]' : total < 0 ? 'text-[#B8000B]' : ''}">${fmtDelta(total)}</div></div><div>${renderAvatarCircle(emp, 'w-8 h-8 text-xs')}</div></div>`).join('')}</div>
-              <div class="bg-white rounded-3xl border border-gray-200/80 overflow-x-auto"><table class="w-full text-left border-collapse min-w-[460px]"><thead><tr class="border-b text-[11px] font-black uppercase text-gray-500"><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Empleado</th><th class="px-4 py-3">Horas</th><th class="px-4 py-3">Motivo</th>${isManager() ? '<th class="px-4 py-3 text-right">Acciones</th>' : ''}</tr></thead><tbody class="divide-y text-sm">${filtered.length === 0 ? `<tr><td colspan="${isManager() ? 5 : 4}" class="px-4 py-8 text-center text-gray-500 text-xs">Sin movimientos.</td></tr>` : filtered.map(h => `<tr><td class="px-4 py-3 font-mono text-xs">${escapeHtml(h.date)}</td><td class="px-4 py-3 font-bold">${escapeHtml(getEmp(h.employeeId)?.name || '—')}</td><td class="px-4 py-3 font-black ${Number(h.delta) > 0 ? 'text-[#16A34A]' : 'text-[#B8000B]'}">${fmtDelta(Number(h.delta || 0))}</td><td class="px-4 py-3 text-xs">${escapeHtml(h.reason || '')}</td>${isManager() ? `<td class="px-4 py-3 text-right"><button type="button" data-del-hour="${h.id}" class="px-2 py-1 rounded-lg bg-red-50 text-[#B8000B] text-xs font-bold">✕</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+              <div class="bg-white rounded-3xl border border-gray-200/80 overflow-x-auto"><table class="w-full text-left border-collapse min-w-[460px]"><thead><tr class="border-b text-[11px] font-black uppercase text-gray-500"><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Empleado</th><th class="px-4 py-3">Horas</th><th class="px-4 py-3">Motivo</th>${isManager() ? '<th class="px-4 py-3 text-right">Acciones</th>' : ''}</tr></thead><tbody class="divide-y text-sm">${filtered.length === 0 ? `<tr><td colspan="${isManager() ? 5 : 4}" class="px-4 py-8 text-center text-gray-500 text-xs">Sin movimientos.</td></tr>` : filtered.map(h => `<tr><td class="px-4 py-3 font-mono text-xs">${escapeHtml(h.date)}</td><td class="px-4 py-3 font-bold">${escapeHtml(getEmp(h.employeeId)?.name || '—')}</td><td class="px-4 py-3 font-black ${Number(h.delta) > 0 ? 'text-[#16A34A]' : 'text-[#B8000B]'}">${fmtDelta(Number(h.delta || 0))}</td><td class="px-4 py-3 text-xs">${escapeHtml(h.reason || '')}</td>${isManager() ? `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" data-edit-hour="${h.id}" class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-bold mr-1">✎ Editar</button><button type="button" data-del-hour="${h.id}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-[#B8000B] text-xs font-bold">✕</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
             </div>
           </div>`;
 
-        document.getElementById('form-add-hour')?.addEventListener('submit', (e) => { e.preventDefault(); const delta = parseFloat(document.getElementById('h-delta').value); if (isNaN(delta)) return; data.hours.push({ id: uid(), storeId: currentStoreId(), employeeId: document.getElementById('h-emp').value, date: document.getElementById('h-date').value, delta, reason: document.getElementById('h-reason').value.trim() }); safeSaveData(); renderHours(container); showToast('Movimiento guardado'); });
+        document.getElementById('btn-open-add-hour')?.addEventListener('click', () => {
+  openModal({
+    title: 'Registrar horas (+ / -)',
+    bodyHtml: `
+      <div class="space-y-3">
+        <select id="h-emp" required class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold">
+          ${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}
+        </select>
+        <div class="grid grid-cols-2 gap-2.5">
+          <input id="h-date" type="date" value="${toIso(todayDate())}" required class="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+          <input id="h-delta" type="text" inputmode="decimal" required placeholder="1.5 o -1" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold" />
+        </div>
+        <input id="h-reason" type="text" required placeholder="Motivo" class="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-sm" />
+      </div>`,
+    buttons: [
+      { text: 'Cancelar' },
+      {
+        text: 'Guardar movimiento',
+        className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+        close: false,
+        onClick: () => {
+          const rawDelta = String(document.getElementById('h-delta')?.value || '').replace(',', '.').trim();
+          const delta = parseFloat(rawDelta);
+          const reason = document.getElementById('h-reason')?.value.trim() || '';
+          if (isNaN(delta) || delta === 0) { showToast('Introduce una cantidad de horas válida (distinta de 0)', 'warning'); return; }
+          if (!reason) { showToast('Escribe un motivo', 'warning'); return; }
+          data.hours.push({
+            id: uid(),
+            storeId: currentStoreId(),
+            employeeId: document.getElementById('h-emp').value,
+            date: document.getElementById('h-date').value || toIso(todayDate()),
+            delta,
+            reason
+          });
+          safeSaveData({ immediate: true });
+          closeModal();
+          renderHours(container);
+          showToast('Movimiento guardado');
+        }
+      }
+    ]
+  });
+});
         document.getElementById('toggle-show-all-hours')?.addEventListener('change', (e) => { const sId = currentStoreId(); if (!data.companyInfo[sId]) data.companyInfo[sId] = getCompanyInfo(sId); data.companyInfo[sId].showAllHoursToEmployees = e.target.checked; safeSaveData(); showToast(e.target.checked ? 'Horas visibles para todo el equipo' : 'Horas privadas por empleado', 'info'); renderHours(container); });
         document.querySelectorAll('[data-del-hour]').forEach(b => b.addEventListener('click', () => { data.hours = data.hours.filter(x => x.id !== b.dataset.delHour); safeSaveData(); renderHours(container); }));
+      document.querySelectorAll('[data-edit-hour]').forEach(b => b.addEventListener('click', () => {
+          const h = data.hours.find(x => x.id === b.dataset.editHour);
+          if (!h) return;
+          openModal({
+            title: 'Editar movimiento de horas',
+            bodyHtml: `
+              <div class="space-y-3">
+                <select id="eh-emp" class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm font-semibold">
+                  ${emps.map(e => `<option value="${e.id}" ${e.id === h.employeeId ? 'selected' : ''}>${escapeHtml(e.name)}</option>`).join('')}
+                </select>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <input id="eh-date" type="date" value="${escapeHtml(h.date || toIso(todayDate()))}" class="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                  <input id="eh-delta" type="text" inputmode="decimal" value="${escapeHtml(String(h.delta ?? ''))}" placeholder="1.5 o -1" class="rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold" />
+                </div>
+                <input id="eh-reason" type="text" value="${escapeHtml(h.reason || '')}" placeholder="Motivo" class="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-sm" />
+              </div>`,
+            buttons: [
+              { text: 'Cancelar' },
+              {
+                text: 'Guardar cambios',
+                className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+                close: false,
+                onClick: () => {
+                  const rawDelta = String(document.getElementById('eh-delta')?.value || '').replace(',', '.').trim();
+                  const delta = parseFloat(rawDelta);
+                  const reason = document.getElementById('eh-reason')?.value.trim() || '';
+                  if (isNaN(delta) || delta === 0) { showToast('Introduce una cantidad de horas válida (distinta de 0)', 'warning'); return; }
+                  if (!reason) { showToast('Escribe un motivo', 'warning'); return; }
+                  h.employeeId = document.getElementById('eh-emp')?.value || h.employeeId;
+                  h.date = document.getElementById('eh-date')?.value || h.date;
+                  h.delta = delta;
+                  h.reason = reason;
+                  safeSaveData({ immediate: true });
+                  closeModal();
+                  renderHours(container);
+                  showToast('Movimiento actualizado');
+                }
+              }
+            ]
+          });
+        }));
       }
-
       // ---------- VACACIONES Y ASUNTOS PROPIOS ----------
       function renderVacations(container) {
         const emps = getStoreEmployees(true), allVacs = getStoreVacations().sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0));
@@ -1955,44 +2087,140 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
             </div>
             <div class="lg:col-span-5 space-y-4">
               <div class="bg-white rounded-3xl border border-gray-200/80 p-5 space-y-3"><h3 class="text-sm font-black">${isManager() ? 'Días del equipo' : 'Tus días'}</h3>${(isManager() ? emps : [getEmp(session.employeeId)].filter(Boolean)).map(e => { const st = getVacStats(e.id), pst = getPersonalStats(e.id); return `<div class="space-y-1"><div class="flex justify-between text-xs"><span class="font-bold">${escapeHtml(e.name)}</span><span>Vac: <strong>${st.left}</strong>/${st.total} d</span></div><div class="w-full h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full" style="width:${st.pct}%;background:${getColorHex(e.colorId)}"></div></div>${pst.totalHours > 0 ? `<div class="text-[11px] text-purple-700 font-semibold">📋 Asuntos propios: <strong>${pst.leftHours} h</strong> / ${pst.totalHours} h (usado ${pst.usedHours} h)</div>` : ''}</div>`; }).join('')}</div>
-              <div class="bg-white rounded-3xl border border-gray-200/80 p-5"><h3 class="text-sm font-black mb-3">Añadir ausencia</h3><form id="form-add-vac" class="space-y-3">${isManager() ? `<select id="v-emp" class="w-full rounded-xl border px-3 py-2 text-sm font-semibold">${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select>` : ''}<div><label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Tipo de ausencia</label><select id="v-type" class="w-full rounded-xl border px-3 py-2 text-sm font-bold"><option value="vacation">🏖️ Vacaciones (por días)</option><option value="personal">📋 Asuntos propios (por horas de turno)</option></select></div><div id="v-range-wrap" class="grid grid-cols-2 gap-2"><input id="v-start" type="date" required class="rounded-xl border px-3 py-2 text-sm" /><input id="v-end" type="date" required class="rounded-xl border px-3 py-2 text-sm" /></div><div id="v-personal-wrap" class="hidden space-y-2.5"><input id="v-p-date" type="date" class="w-full rounded-xl border px-3 py-2 text-sm" /><select id="v-p-mode" class="w-full rounded-xl border px-3 py-2 text-sm font-bold"><option value="auto">Automático según horario del día</option><option value="manual">Manual (forzar horas)</option></select><div id="v-p-manual-box" class="hidden"><input id="v-p-hours" type="number" step="0.5" min="0.5" max="16" value="8" class="w-full rounded-xl border px-3 py-2 text-sm font-mono font-bold" /></div><div id="v-p-preview" class="rounded-2xl bg-purple-50 border border-purple-200 px-3 py-2.5 text-xs text-purple-950 font-semibold"></div></div><button type="submit" class="w-full py-3 rounded-xl bg-[#E30613] text-white text-sm font-extrabold">Guardar</button></form></div>
+              <button type="button" id="btn-open-add-vac" class="w-full py-3 rounded-2xl bg-[#E30613] hover:bg-[#B8000B] text-white text-sm font-extrabold shadow-sm transition">+ Añadir ausencia</button>
               <div class="bg-white rounded-3xl border border-gray-200/80 p-5 space-y-2"><h3 class="text-sm font-black mb-2">Solicitudes y registros (${myVacs.length})</h3>${myVacs.length === 0 ? `<div class="text-xs text-gray-400 text-center py-4">No hay ausencias registradas.</div>` : myVacs.map(v => { const isPersonal = v.type === 'personal'; const statusBadge = v.status === 'approved' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Validado</span>' : v.status === 'rejected' ? '<span class="px-2 py-0.5 rounded-full bg-red-100 text-[#B8000B] text-[10px] font-black">Rechazado</span>' : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">Pendiente</span>'; const detailText = isPersonal ? (v.pendingScheduleCalc ? `⏳ Pendiente de horario (${escapeHtml(v.startDate)})` : `${Number(v.hours ?? 0)} h · ${escapeHtml(v.startDate)}`) : `${v.startDate} → ${v.endDate} (${diffDaysInclusive(v.startDate, v.endDate)} d)`; return `<div class="border rounded-2xl p-3 flex items-center justify-between gap-2 text-xs"><div class="min-w-0"><div class="flex flex-wrap items-center gap-1.5"><strong>${escapeHtml(getEmp(v.employeeId)?.name || '—')}</strong><span class="px-2 py-0.5 rounded-full text-[10px] font-black ${isPersonal ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}">${isPersonal ? 'Asuntos propios' : 'Vacaciones'}</span>${statusBadge}</div><div class="text-gray-600 mt-0.5">${detailText}</div></div><div class="flex items-center gap-1 shrink-0">${isManager() && v.status === 'pending' ? `<button type="button" data-vac-approve="${v.id}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓</button><button type="button" data-vac-reject="${v.id}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold">!</button>` : ''}<button type="button" data-vac-del="${v.id}" class="px-2.5 py-1 rounded-lg bg-red-50 text-[#B8000B] font-bold">✕</button></div></div>`; }).join('')}</div>
             </div>
           </div>`;
 
-        const vTypeEl = document.getElementById('v-type'), vRangeWrap = document.getElementById('v-range-wrap'), vPersonalWrap = document.getElementById('v-personal-wrap'), vStartEl = document.getElementById('v-start'), vEndEl = document.getElementById('v-end'), vPDateEl = document.getElementById('v-p-date'), vPModeEl = document.getElementById('v-p-mode'), vPManualBox = document.getElementById('v-p-manual-box'), vPPreview = document.getElementById('v-p-preview'), vEmpEl = document.getElementById('v-emp');
-        const syncAbsenceFormUi = () => {
-          const isPersonal = vTypeEl?.value === 'personal';
-          vRangeWrap?.classList.toggle('hidden', isPersonal); vPersonalWrap?.classList.toggle('hidden', !isPersonal);
-          if (vStartEl) vStartEl.required = !isPersonal; if (vEndEl) vEndEl.required = !isPersonal; if (vPDateEl) vPDateEl.required = isPersonal;
-          if (!isPersonal) return;
-          const empId = isManager() ? (vEmpEl?.value || defaultEmpId) : session.employeeId, iso = vPDateEl?.value || toIso(todayDate());
-          if (vPDateEl && !vPDateEl.value) vPDateEl.value = iso;
-          const mode = vPModeEl?.value || 'auto'; vPManualBox?.classList.toggle('hidden', mode !== 'manual');
-          const res = resolvePersonalHoursFromSchedule(empId, iso, currentStoreId());
-          vPPreview.textContent = mode === 'manual' ? `Modo manual: se descontarán ${parseFloat(document.getElementById('v-p-hours')?.value || '8') || 8} h.` : (res.status === 'ok' ? `Horario detectado (${res.shift}): ${res.hours} h.` : (res.status === 'free' ? 'El turno de ese día es LIBRE.' : 'Pendiente de horario del día.'));
-        };
-        vTypeEl?.addEventListener('change', syncAbsenceFormUi); vEmpEl?.addEventListener('change', syncAbsenceFormUi); vPDateEl?.addEventListener('change', syncAbsenceFormUi); vPModeEl?.addEventListener('change', syncAbsenceFormUi); document.getElementById('v-p-hours')?.addEventListener('input', syncAbsenceFormUi); syncAbsenceFormUi();
         document.getElementById('vac-prev')?.addEventListener('click', () => { vacCalMonth--; if (vacCalMonth < 0) { vacCalMonth = 11; vacCalYear--; } renderVacations(container); });
         document.getElementById('vac-next')?.addEventListener('click', () => { vacCalMonth++; if (vacCalMonth > 11) { vacCalMonth = 0; vacCalYear++; } renderVacations(container); });
-        document.getElementById('form-add-vac')?.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const empId = isManager() ? document.getElementById('v-emp').value : session.employeeId, type = vTypeEl.value, status = isManager() ? 'approved' : 'pending';
+        document.getElementById('btn-open-add-vac')?.addEventListener('click', () => {
+  openModal({
+    title: 'Añadir ausencia',
+    bodyHtml: `
+      <div class="space-y-3">
+        ${isManager() ? `<select id="v-emp" class="w-full rounded-xl border px-3 py-2 text-sm font-semibold">${emps.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}</select>` : ''}
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Tipo de ausencia</label>
+          <select id="v-type" class="w-full rounded-xl border px-3 py-2 text-sm font-bold">
+            <option value="vacation">🏖️ Vacaciones (por días)</option>
+            <option value="personal">📋 Asuntos propios (por horas de turno)</option>
+          </select>
+        </div>
+        <div id="v-range-wrap" class="grid grid-cols-2 gap-2">
+          <input id="v-start" type="date" required class="rounded-xl border px-3 py-2 text-sm" />
+          <input id="v-end" type="date" required class="rounded-xl border px-3 py-2 text-sm" />
+        </div>
+        <div id="v-personal-wrap" class="hidden space-y-2.5">
+          <input id="v-p-date" type="date" class="w-full rounded-xl border px-3 py-2 text-sm" />
+          <select id="v-p-mode" class="w-full rounded-xl border px-3 py-2 text-sm font-bold">
+            <option value="auto">Automático según horario del día</option>
+            <option value="manual">Manual (forzar horas)</option>
+          </select>
+          <div id="v-p-manual-box" class="hidden">
+            <input id="v-p-hours" type="number" step="0.5" min="0.5" max="16" value="8" class="w-full rounded-xl border px-3 py-2 text-sm font-mono font-bold" />
+          </div>
+          <div id="v-p-preview" class="rounded-2xl bg-purple-50 border border-purple-200 px-3 py-2.5 text-xs text-purple-950 font-semibold"></div>
+        </div>
+      </div>`,
+    buttons: [
+      { text: 'Cancelar' },
+      {
+        text: 'Guardar',
+        className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+        close: false,
+        onClick: () => {
+          const vTypeEl = document.getElementById('v-type');
+          const vEmpEl = document.getElementById('v-emp');
+          const vStartEl = document.getElementById('v-start');
+          const vEndEl = document.getElementById('v-end');
+          const vPDateEl = document.getElementById('v-p-date');
+          const vPModeEl = document.getElementById('v-p-mode');
+          const empId = isManager() ? vEmpEl.value : session.employeeId;
+          const type = vTypeEl.value;
+          const status = isManager() ? 'approved' : 'pending';
+
           if (type === 'personal') {
-            const date = vPDateEl.value; if (!date) return;
-            const mode = vPModeEl.value || 'auto', manualHours = Math.max(0.25, parseFloat(document.getElementById('v-p-hours')?.value || '8') || 8), res = resolvePersonalHoursFromSchedule(empId, date, currentStoreId());
+            const date = vPDateEl.value;
+            if (!date) { showToast('Elige la fecha del asunto propio', 'warning'); return; }
+            const mode = vPModeEl.value || 'auto';
+            const manualHours = Math.max(0.25, parseFloat(document.getElementById('v-p-hours')?.value || '8') || 8);
+            const res = resolvePersonalHoursFromSchedule(empId, date, currentStoreId());
             let hours = null, pendingScheduleCalc = false, needsFreeReview = false;
             if (mode === 'manual') hours = manualHours;
-            else if (status === 'approved') { if (res.status === 'ok') hours = res.hours; else { pendingScheduleCalc = true; needsFreeReview = res.status === 'free'; } }
-            else { pendingScheduleCalc = res.status !== 'ok'; if (res.status === 'ok') hours = res.hours; }
-            data.vacations.push({ id: uid(), storeId: currentStoreId(), employeeId: empId, type: 'personal', startDate: date, endDate: date, hours, hoursMode: mode, hoursSource: mode === 'manual' ? 'manual' : 'schedule', shiftSnapshot: res.status === 'ok' ? res.shift : '', pendingScheduleCalc, needsFreeReview, status, requestedAt: Date.now() });
-            safeSaveData(); renderAll(); showToast('Asunto propio guardado'); return;
+            else if (status === 'approved') {
+              if (res.status === 'ok') hours = res.hours;
+              else { pendingScheduleCalc = true; needsFreeReview = res.status === 'free'; }
+            } else {
+              pendingScheduleCalc = res.status !== 'ok';
+              if (res.status === 'ok') hours = res.hours;
+            }
+            data.vacations.push({
+              id: uid(), storeId: currentStoreId(), employeeId: empId, type: 'personal',
+              startDate: date, endDate: date, hours, hoursMode: mode,
+              hoursSource: mode === 'manual' ? 'manual' : 'schedule',
+              shiftSnapshot: res.status === 'ok' ? res.shift : '',
+              pendingScheduleCalc, needsFreeReview, status, requestedAt: Date.now()
+            });
+            safeSaveData({ immediate: true });
+            closeModal();
+            renderAll();
+            showToast('Asunto propio guardado');
+            return;
           }
+
           const startDate = vStartEl.value, endDate = vEndEl.value;
-          if (!startDate || !endDate || endDate < startDate) return;
+          if (!startDate || !endDate || endDate < startDate) {
+            showToast('Revisa las fechas de inicio y fin', 'warning');
+            return;
+          }
           data.vacations.push({ id: uid(), storeId: currentStoreId(), employeeId: empId, type: 'vacation', startDate, endDate, status, requestedAt: Date.now() });
-          safeSaveData(); renderAll(); showToast('Ausencia guardada');
-        });
+          safeSaveData({ immediate: true });
+          closeModal();
+          renderAll();
+          showToast('Ausencia guardada');
+        }
+      }
+    ]
+  });
+
+  const vTypeEl = document.getElementById('v-type');
+  const vRangeWrap = document.getElementById('v-range-wrap');
+  const vPersonalWrap = document.getElementById('v-personal-wrap');
+  const vStartEl = document.getElementById('v-start');
+  const vEndEl = document.getElementById('v-end');
+  const vPDateEl = document.getElementById('v-p-date');
+  const vPModeEl = document.getElementById('v-p-mode');
+  const vPManualBox = document.getElementById('v-p-manual-box');
+  const vPPreview = document.getElementById('v-p-preview');
+  const vEmpEl = document.getElementById('v-emp');
+
+  const syncAbsenceFormUi = () => {
+    const isPersonal = vTypeEl?.value === 'personal';
+    vRangeWrap?.classList.toggle('hidden', isPersonal);
+    vPersonalWrap?.classList.toggle('hidden', !isPersonal);
+    if (vStartEl) vStartEl.required = !isPersonal;
+    if (vEndEl) vEndEl.required = !isPersonal;
+    if (vPDateEl) vPDateEl.required = isPersonal;
+    if (!isPersonal) return;
+    const empId = isManager() ? (vEmpEl?.value || defaultEmpId) : session.employeeId;
+    const iso = vPDateEl?.value || toIso(todayDate());
+    if (vPDateEl && !vPDateEl.value) vPDateEl.value = iso;
+    const mode = vPModeEl?.value || 'auto';
+    vPManualBox?.classList.toggle('hidden', mode !== 'manual');
+    const res = resolvePersonalHoursFromSchedule(empId, iso, currentStoreId());
+    vPPreview.textContent = mode === 'manual'
+      ? `Modo manual: se descontarán ${parseFloat(document.getElementById('v-p-hours')?.value || '8') || 8} h.`
+      : (res.status === 'ok' ? `Horario detectado (${res.shift}): ${res.hours} h.` : (res.status === 'free' ? 'El turno de ese día es LIBRE.' : 'Pendiente de horario del día.'));
+  };
+
+  vTypeEl?.addEventListener('change', syncAbsenceFormUi);
+  vEmpEl?.addEventListener('change', syncAbsenceFormUi);
+  vPDateEl?.addEventListener('change', syncAbsenceFormUi);
+  vPModeEl?.addEventListener('change', syncAbsenceFormUi);
+  document.getElementById('v-p-hours')?.addEventListener('input', syncAbsenceFormUi);
+  syncAbsenceFormUi();
+});
         document.querySelectorAll('[data-vac-approve]').forEach(b => b.addEventListener('click', () => { const v = data.vacations.find(x => x.id === b.dataset.vacApprove); if (!v) return; v.status = 'approved'; if (v.type === 'personal' && v.hoursMode !== 'manual') { const res = resolvePersonalHoursFromSchedule(v.employeeId, v.startDate, currentStoreId()); if (res.status === 'ok') { v.hours = res.hours; v.pendingScheduleCalc = false; v.needsFreeReview = false; v.shiftSnapshot = res.shift; } else { v.pendingScheduleCalc = true; v.needsFreeReview = res.status === 'free'; } } safeSaveData(); renderAll(); showToast('Ausencia validada'); }));
         document.querySelectorAll('[data-vac-reject]').forEach(b => b.addEventListener('click', () => { const v = data.vacations.find(x => x.id === b.dataset.vacReject); if (v) { v.status = 'rejected'; safeSaveData(); renderAll(); showToast('Ausencia rechazada', 'info'); } }));
         document.querySelectorAll('[data-vac-del]').forEach(b => b.addEventListener('click', () => { data.vacations = data.vacations.filter(x => x.id !== b.dataset.vacDel); safeSaveData(); renderAll(); }));
@@ -2038,7 +2266,58 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
           const lastW = weeks[weeks.length - 1]; let nextMonday = getMonday(todayDate()); if (lastW?.dates?.[0]) { nextMonday = parseIso(lastW.dates[0]); nextMonday.setDate(nextMonday.getDate() + 7); }
           openModal({ title: '➕ Nueva semana', bodyHtml: `<div class="space-y-3"><input id="nw-monday" type="date" value="${toIso(nextMonday)}" class="w-full rounded-xl border px-3 py-2 text-sm font-bold" /><input id="nw-label" type="text" placeholder="Nombre opcional" class="w-full rounded-xl border px-3 py-2 text-sm" /></div>`, buttons: [{ text: 'Cancelar' }, { text: 'Crear semana', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-emerald-600 text-white', onClick: () => { const mon = parseIso(document.getElementById('nw-monday').value || toIso(nextMonday)), dayShort = ['L', 'M', 'X', 'J', 'V', 'S', 'D'], dates = [], dayLabels = []; for (let i = 0; i < 7; i++) { const cur = new Date(mon); cur.setDate(mon.getDate() + i); dates.push(toIso(cur)); dayLabels.push(`${dayShort[i]} ${cur.getDate()}/${String(cur.getMonth() + 1).padStart(2, '0')}`); } const end = new Date(mon); end.setDate(mon.getDate() + 6); const lbl = document.getElementById('nw-label').value.trim() || `L ${mon.getDate()}/${String(mon.getMonth() + 1).padStart(2, '0')} - D ${end.getDate()}/${String(end.getMonth() + 1).padStart(2, '0')}`; const newW = { id: uid(), label: lbl, dates, dayLabels, imageUrl: '', rows: {} }; data.schedules[currentStoreId()].push(newW); selectedWeekId = newW.id; safeSaveData(); renderSchedules(container); showToast('Semana creada'); } }] });
         });
-        document.querySelectorAll('[data-edit-week]').forEach(b => b.addEventListener('click', () => { const w = weeks.find(x => x.id === b.dataset.editWeek); if (!w) return; openModal({ title: 'Editar nombre', bodyHtml: `<input id="ew-label" type="text" value="${escapeHtml(w.label)}" class="w-full rounded-xl border px-3 py-2 text-sm font-bold" />`, buttons: [{ text: 'Cancelar' }, { text: 'Guardar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => { w.label = document.getElementById('ew-label').value.trim() || w.label; safeSaveData(); renderSchedules(container); } }] }); }));
+        document.querySelectorAll('[data-edit-week]').forEach(b => b.addEventListener('click', () => {
+  const w = weeks.find(x => x.id === b.dataset.editWeek);
+  if (!w) return;
+  const startIso = w.dates?.[0] || toIso(getMonday(todayDate()));
+  const endIso = w.dates?.[6] || toIso(new Date(parseIso(startIso).getTime() + 6 * 86400000));
+  const curYear = parseIso(startIso).getFullYear();
+
+  openModal({
+    title: 'Editar rango de semana',
+    bodyHtml: `
+      <div class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-bold text-gray-500">Inicio (día/mes)</label>
+            <input id="ew-start" type="date" value="${escapeHtml(startIso)}" class="w-full rounded-xl border px-3 py-2 font-bold mt-1" />
+          </div>
+          <div>
+            <label class="font-bold text-gray-500">Fin (día/mes)</label>
+            <input id="ew-end" type="date" value="${escapeHtml(endIso)}" class="w-full rounded-xl border px-3 py-2 font-bold mt-1" />
+          </div>
+        </div>
+        <input id="ew-label" type="text" value="${escapeHtml(w.label)}" placeholder="Etiqueta opcional" class="w-full rounded-xl border px-3 py-2 font-bold" />
+      </div>`,
+    buttons: [
+      { text: 'Cancelar' },
+      {
+        text: 'Guardar',
+        className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+        onClick: () => {
+          const sDate = parseIso(document.getElementById('ew-start').value || startIso);
+          const eDate = parseIso(document.getElementById('ew-end').value || endIso);
+          const dayShort = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+          const dates = [], dayLabels = [];
+          for (let i = 0; i < 7; i++) {
+            const cur = new Date(sDate.getFullYear(), sDate.getMonth(), sDate.getDate() + i);
+            dates.push(toIso(cur));
+            dayLabels.push(`${dayShort[i]} ${cur.getDate()}/${String(cur.getMonth() + 1).padStart(2, '0')}`);
+          }
+          w.dates = dates;
+          w.dayLabels = dayLabels;
+          const customLbl = document.getElementById('ew-label').value.trim();
+          const endRef = !isNaN(eDate.getTime()) ? eDate : new Date(sDate.getFullYear(), sDate.getMonth(), sDate.getDate() + 6);
+          w.label = customLbl || `L ${sDate.getDate()}/${String(sDate.getMonth() + 1).padStart(2, '0')} - D ${endRef.getDate()}/${String(endRef.getMonth() + 1).padStart(2, '0')}`;
+          w.year = curYear;
+          recalculatePendingPersonalAbsences(currentStoreId());
+          safeSaveData({ immediate: true });
+          renderSchedules(container);
+        }
+      }
+    ]
+  });
+}));
         document.querySelectorAll('[data-del-week]').forEach(b => b.addEventListener('click', () => { const wId = b.dataset.delWeek; data.schedules[currentStoreId()] = weeks.filter(x => x.id !== wId); selectedWeekId = data.schedules[currentStoreId()][0]?.id || null; safeSaveData(); renderSchedules(container); }));
         document.querySelectorAll('[data-edit-shift]').forEach(cell => cell.addEventListener('click', () => { const [empId, idxStr] = cell.dataset.editShift.split('|'), idx = parseInt(idxStr, 10); if (!week.rows[empId]) week.rows[empId] = { shifts: Array(7).fill('-'), hours: '-' }; openModal({ title: `Editar turno · ${getEmp(empId)?.name || ''}`, bodyHtml: `<input id="modal-shift-input" type="text" value="${escapeHtml(week.rows[empId].shifts[idx] || '-')}" class="w-full rounded-xl border px-3 py-2 text-sm font-bold" />`, buttons: [{ text: 'Cancelar' }, { text: 'Guardar', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => { week.rows[empId].shifts[idx] = document.getElementById('modal-shift-input').value.trim() || '-'; const sum = computeRowWeeklyHours(week.rows[empId].shifts); week.rows[empId].hours = sum !== null ? String(sum) : '-'; recalculatePendingPersonalAbsences(currentStoreId()); safeSaveData(); renderSchedules(container); } }] }); }));
         document.getElementById('input-week-photo')?.addEventListener('change', async (e) => { const f = e.target.files?.[0]; if (!f) return; week.imageUrl = await compressImageFile(f, 1200, 0.75); safeSaveData(); renderSchedules(container); showToast('Foto subida'); });
@@ -2113,7 +2392,7 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
         document.getElementById('tr-closed')?.addEventListener('change', (e) => { dayObj.closed = e.target.checked; safeSaveData(); renderTempRecords(container); });
         document.getElementById('tr-t1-time')?.addEventListener('change', (e) => { dayObj.t1Time = e.target.value; safeSaveData(); });
         document.getElementById('tr-t2-time')?.addEventListener('change', (e) => { dayObj.t2Time = e.target.value; safeSaveData(); });
-        document.querySelectorAll('[data-tr-eq]').forEach(inp => inp.addEventListener('change', () => { const eqId = inp.dataset.trEq, slot = inp.dataset.trSlot; if (!dayObj.readings[eqId]) dayObj.readings[eqId] = {}; dayObj.readings[eqId][slot] = inp.value.trim(); safeSaveData(); }));
+        document.querySelectorAll('[data-tr-eq]').forEach(inp => { const saveTempInp = () => { const eqId = inp.dataset.trEq, slot = inp.dataset.trSlot; if (!dayObj.readings[eqId]) dayObj.readings[eqId] = {}; dayObj.readings[eqId][slot] = inp.value.trim(); safeSaveData(); }; inp.addEventListener('input', saveTempInp); inp.addEventListener('change', saveTempInp); });
         document.getElementById('tr-toggle-emp')?.addEventListener('change', (e) => { if (!data.companyInfo[storeId]) data.companyInfo[storeId] = getCompanyInfo(storeId); data.companyInfo[storeId].showTempToEmployees = e.target.checked; safeSaveData(); showToast(e.target.checked ? 'Registros visibles para empleados' : 'Registros ocultos para empleados', 'info'); renderAll(); });
         document.getElementById('tr-btn-sign')?.addEventListener('click', () => {
           openModal({ title: `✍️ Firmar Día ${tempSelectedDay}`, bodyHtml: `<div class="space-y-3"><div class="p-3 rounded-2xl bg-gray-50 border text-xs">Firmante: <strong>${escapeHtml(session.name)}</strong></div><div class="rounded-2xl border-2 border-dashed border-gray-300 bg-white overflow-hidden"><canvas id="tr-sig-canvas" width="380" height="160" class="w-full h-40 touch-none cursor-crosshair block"></canvas></div><button type="button" id="tr-sig-clear" class="px-3 py-1.5 rounded-xl bg-gray-100 text-xs font-bold">Limpiar firma</button></div>`, buttons: [{ text: 'Cancelar' }, { text: 'Guardar firma', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-emerald-600 text-white', onClick: () => { const canvas = document.getElementById('tr-sig-canvas'); dayObj.signature = session.name; dayObj.signatureImg = hasDrawn ? canvas.toDataURL('image/png') : ''; safeSaveData(); renderTempRecords(container); showToast(`Día ${tempSelectedDay} firmado por ${session.name}`); } }] });
@@ -2211,7 +2490,18 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
         container.innerHTML = `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <div class="lg:col-span-5 space-y-4">
-              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-3"><h3 class="text-sm font-black">🏢 Datos de la empresa · ${escapeHtml(s.short)}</h3><form id="form-company-info" class="space-y-2.5"><input id="co-name" type="text" value="${escapeHtml(company.name)}" placeholder="Nombre / Razón social" class="w-full rounded-xl border px-3 py-2 text-sm font-semibold" /><div class="grid grid-cols-2 gap-2"><input id="co-cif" type="text" value="${escapeHtml(company.cif)}" placeholder="CIF / NIF" class="rounded-xl border px-3 py-2 text-sm" /><input id="co-phone" type="text" value="${escapeHtml(company.phone)}" placeholder="Teléfono" class="rounded-xl border px-3 py-2 text-sm" /></div><input id="co-address" type="text" value="${escapeHtml(company.address)}" placeholder="Dirección de fichaje" class="w-full rounded-xl border px-3 py-2 text-sm" /><div class="grid grid-cols-3 gap-2"><input id="co-lat" type="number" step="any" value="${company.lat ?? ''}" placeholder="Latitud" class="rounded-xl border px-3 py-2 text-xs font-mono" /><input id="co-lng" type="number" step="any" value="${company.lng ?? ''}" placeholder="Longitud" class="rounded-xl border px-3 py-2 text-xs font-mono" /><input id="co-radius" type="number" min="10" max="5000" step="10" value="${escapeHtml(company.radiusMeters)}" placeholder="Radio (m)" class="rounded-xl border px-3 py-2 text-xs font-mono font-bold" /></div><button type="button" id="btn-use-my-gps" class="w-full py-2 rounded-xl border bg-gray-50 text-xs font-bold">📍 Fijar mi ubicación actual</button><button type="submit" class="w-full py-2.5 rounded-xl bg-[#1F2937] text-white text-xs font-extrabold">Guardar datos de tienda</button></form></div>
+              <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-3">
+  <div class="flex items-center justify-between gap-2">
+    <h3 class="text-sm font-black">🏢 Datos de la empresa · ${escapeHtml(s.short)}</h3>
+    <button type="button" id="btn-open-company-modal" class="px-3 py-1.5 rounded-xl bg-[#1F2937] text-white text-xs font-extrabold">Editar</button>
+  </div>
+  <div class="text-xs text-gray-600 space-y-1">
+    <div><strong>Nombre:</strong> ${escapeHtml(company.name)}</div>
+    <div><strong>CIF / Tel.:</strong> ${escapeHtml(company.cif || '—')} · ${escapeHtml(company.phone || '—')}</div>
+    <div><strong>Dirección:</strong> ${escapeHtml(company.address || '—')}</div>
+    <div><strong>Radio GPS:</strong> ${company.lat != null && company.lng != null ? `${escapeHtml(company.radiusMeters)} m (${company.lat}, ${company.lng})` : `${escapeHtml(company.radiusMeters)} m (sin coordenadas)`}</div>
+  </div>
+</div>
               <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5"><div class="flex items-center justify-between"><h3 class="text-sm font-black">🔐 PIN de Encargado</h3><button type="button" id="btn-toggle-mgr-pin" class="px-3 py-1.5 rounded-xl bg-gray-100 text-xs font-bold">${mgrPinExpanded ? 'Ocultar' : 'Mostrar / Editar'}</button></div><form id="form-mgr-pin" class="${mgrPinExpanded ? 'flex' : 'hidden'} items-center gap-2 mt-3"><div class="relative flex-1"><input id="mgr-new-pin" type="${mgrPinVisible ? 'text' : 'password'}" inputmode="numeric" maxlength="6" value="${escapeHtml(currentMgrPin)}" required class="w-full rounded-xl border px-3.5 py-2 pr-10 text-sm font-mono font-bold tracking-widest" /><button type="button" id="btn-eye-mgr-pin" class="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-1 text-gray-500 hover:text-gray-900" aria-label="Ver u ocultar PIN">${mgrPinVisible ? '🙈' : '👁️'}</button></div><button type="submit" class="px-4 py-2 rounded-xl bg-[#1F2937] text-white text-xs font-extrabold">Guardar</button></form></div>
               <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 space-y-2"><h3 class="text-sm font-black">💾 Copia de seguridad</h3><div class="flex gap-2"><button type="button" id="btn-backup-export" class="flex-1 py-2.5 rounded-xl bg-gray-900 text-white text-xs font-extrabold">Exportar JSON</button><label class="flex-1 text-center py-2.5 rounded-xl border bg-white text-xs font-extrabold cursor-pointer">Importar JSON<input id="input-backup-import" type="file" accept=".json" class="hidden" /></label></div></div>
             </div>
@@ -2278,8 +2568,62 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
           </div>`;
 
         document.getElementById('btn-open-add-emp')?.addEventListener('click', () => { openModal({ title: `➕ Nuevo empleado · ${s.short}`, bodyHtml: `<div class="space-y-3"><input id="ne-name" type="text" placeholder="Nombre corto" class="w-full rounded-xl border px-3 py-2 text-sm font-bold uppercase" /><input id="ne-fullname" type="text" placeholder="Nombre y apellidos" class="w-full rounded-xl border px-3 py-2 text-sm" /><div class="grid grid-cols-2 gap-2"><input id="ne-dni" type="text" placeholder="NIF / DNI" class="rounded-xl border px-3 py-2 text-sm font-mono uppercase" /><input id="ne-pos" type="text" placeholder="Puesto" class="rounded-xl border px-3 py-2 text-sm" /></div><div class="grid grid-cols-3 gap-2"><input id="ne-pin" type="text" inputmode="numeric" maxlength="6" placeholder="PIN" class="rounded-xl border px-3 py-2 text-sm font-mono font-bold" /><input id="ne-vac" type="number" value="30" class="rounded-xl border px-3 py-2 text-sm font-bold" /><input id="ne-pers" type="number" value="0" class="rounded-xl border border-purple-300 px-3 py-2 text-sm font-bold" /></div></div>`, buttons: [{ text: 'Cancelar' }, { text: 'Añadir empleado', className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white', onClick: () => { const name = document.getElementById('ne-name').value.trim().toUpperCase(), pin = document.getElementById('ne-pin').value.trim(); if (!name || !pin) { showToast('Nombre y PIN obligatorios', 'warning'); return; } data.employees.push({ id: uid(), storeId, name, fullName: document.getElementById('ne-fullname').value.trim(), dni: document.getElementById('ne-dni').value.trim().toUpperCase(), position: document.getElementById('ne-pos').value.trim(), pin, colorId: COLOR_PALETTE[emps.length % COLOR_PALETTE.length].id, vacationDaysTotal: parseInt(document.getElementById('ne-vac').value, 10) || 30, personalDaysTotal: parseInt(document.getElementById('ne-pers').value, 10) || 0, isManager: false }); safeSaveData(); populateLoginSelects(); renderTeam(container); showToast(`${name} añadido`); } }] }); });
-        document.getElementById('btn-use-my-gps')?.addEventListener('click', async () => { const pos = await getCurrentPositionPromise(); if (!pos) { showToast('No se pudo obtener GPS', 'warning'); return; } document.getElementById('co-lat').value = pos.lat.toFixed(6); document.getElementById('co-lng').value = pos.lng.toFixed(6); showToast('Ubicación actual cargada'); });
-        document.getElementById('form-company-info')?.addEventListener('submit', (e) => { e.preventDefault(); const latVal = parseFloat(document.getElementById('co-lat').value), lngVal = parseFloat(document.getElementById('co-lng').value), radVal = parseInt(document.getElementById('co-radius').value, 10); data.companyInfo[storeId] = { ...getCompanyInfo(storeId), name: document.getElementById('co-name').value.trim() || s.name, cif: document.getElementById('co-cif').value.trim(), address: document.getElementById('co-address').value.trim(), phone: document.getElementById('co-phone').value.trim(), lat: Number.isFinite(latVal) ? latVal : null, lng: Number.isFinite(lngVal) ? lngVal : null, radiusMeters: Number.isFinite(radVal) && radVal >= 10 ? radVal : DEFAULT_GEOFENCE_RADIUS_METERS }; safeSaveData(); showToast('Datos guardados'); });
+        document.getElementById('btn-open-company-modal')?.addEventListener('click', () => {
+  const co = getCompanyInfo(storeId);
+  openModal({
+    title: `🏢 Datos de la empresa · ${s.short}`,
+    bodyHtml: `
+      <div class="space-y-2.5">
+        <input id="co-name" type="text" value="${escapeHtml(co.name)}" placeholder="Nombre / Razón social" class="w-full rounded-xl border px-3 py-2 text-sm font-semibold" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="co-cif" type="text" value="${escapeHtml(co.cif)}" placeholder="CIF / NIF" class="rounded-xl border px-3 py-2 text-sm" />
+          <input id="co-phone" type="text" value="${escapeHtml(co.phone)}" placeholder="Teléfono" class="rounded-xl border px-3 py-2 text-sm" />
+        </div>
+        <input id="co-address" type="text" value="${escapeHtml(co.address)}" placeholder="Dirección de fichaje" class="w-full rounded-xl border px-3 py-2 text-sm" />
+        <div class="grid grid-cols-3 gap-2">
+          <input id="co-lat" type="number" step="any" value="${co.lat ?? ''}" placeholder="Latitud" class="rounded-xl border px-3 py-2 text-xs font-mono" />
+          <input id="co-lng" type="number" step="any" value="${co.lng ?? ''}" placeholder="Longitud" class="rounded-xl border px-3 py-2 text-xs font-mono" />
+          <input id="co-radius" type="number" min="10" max="5000" step="10" value="${escapeHtml(co.radiusMeters)}" placeholder="Radio (m)" class="rounded-xl border px-3 py-2 text-xs font-mono font-bold" />
+        </div>
+        <button type="button" id="btn-use-my-gps" class="w-full py-2 rounded-xl border bg-gray-50 text-xs font-bold">📍 Fijar mi ubicación actual</button>
+      </div>`,
+    buttons: [
+      { text: 'Cancelar' },
+      {
+        text: 'Guardar datos de tienda',
+        className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#1F2937] text-white',
+        close: false,
+        onClick: () => {
+          const latVal = parseFloat(document.getElementById('co-lat')?.value);
+          const lngVal = parseFloat(document.getElementById('co-lng')?.value);
+          const radVal = parseInt(document.getElementById('co-radius')?.value, 10);
+          data.companyInfo[storeId] = {
+            ...getCompanyInfo(storeId),
+            name: document.getElementById('co-name')?.value.trim() || s.name,
+            cif: document.getElementById('co-cif')?.value.trim() || '',
+            address: document.getElementById('co-address')?.value.trim() || '',
+            phone: document.getElementById('co-phone')?.value.trim() || '',
+            lat: Number.isFinite(latVal) ? latVal : null,
+            lng: Number.isFinite(lngVal) ? lngVal : null,
+            radiusMeters: Number.isFinite(radVal) && radVal >= 10 ? radVal : DEFAULT_GEOFENCE_RADIUS_METERS
+          };
+          safeSaveData({ immediate: true });
+          closeModal();
+          renderTeam(container);
+          showToast('Datos guardados');
+        }
+      }
+    ]
+  });
+
+  document.getElementById('btn-use-my-gps')?.addEventListener('click', async () => {
+    const pos = await getCurrentPositionPromise();
+    if (!pos) { showToast('No se pudo obtener GPS', 'warning'); return; }
+    document.getElementById('co-lat').value = pos.lat.toFixed(6);
+    document.getElementById('co-lng').value = pos.lng.toFixed(6);
+    showToast('Ubicación actual cargada');
+  });
+});
         document.getElementById('btn-toggle-mgr-pin')?.addEventListener('click', () => { mgrPinExpanded = !mgrPinExpanded; if (!mgrPinExpanded) mgrPinVisible = false; renderTeam(container); });
         document.getElementById('btn-eye-mgr-pin')?.addEventListener('click', () => { mgrPinVisible = !mgrPinVisible; const inp = document.getElementById('mgr-new-pin'), btn = document.getElementById('btn-eye-mgr-pin'); if (inp) inp.type = mgrPinVisible ? 'text' : 'password'; if (btn) btn.textContent = mgrPinVisible ? '🙈' : '👁️'; });
         document.getElementById('form-mgr-pin')?.addEventListener('submit', (e) => { e.preventDefault(); const newPin = document.getElementById('mgr-new-pin').value.trim(); if (!newPin) return; data.managerPins[storeId] = newPin; const mgr = getManagerEmp(); if (mgr) mgr.pin = newPin; mgrPinExpanded = false; mgrPinVisible = false; safeSaveData(); renderTeam(container); showToast('PIN actualizado'); });
@@ -2370,8 +2714,8 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
         const deletedClockLogs = data.deletedClockLogs || [];
         container.innerHTML = `
           <div class="space-y-5">
-            <div class="bg-white rounded-3xl border p-5 flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-base font-black">🛡️ Panel Superadministrador</h3><p class="text-xs text-gray-500">Auditoría de fichajes borrados, PINs de tiendas y mantenimiento global.</p></div><button type="button" id="btn-lock-superadmin" class="px-3.5 py-2 rounded-xl bg-gray-900 text-white text-xs font-extrabold">Ocultar panel</button></div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">${STORES.map(st => { const mgrPin = data.managerPins[st.id] || '1234', stEmps = data.employees.filter(e => e.storeId === st.id && !e.isManager).length, stLogs = (data.clockLogs || []).filter(c => c.storeId === st.id).length; return `<div class="bg-white rounded-3xl border p-5 space-y-3"><div class="flex items-center justify-between"><h4 class="text-sm font-black">${escapeHtml(st.name)}</h4><span class="px-2 py-0.5 rounded-full bg-red-50 text-[#E30613] text-[10px] font-black">${st.short}</span></div><div class="text-xs text-gray-500">Empleados: <strong>${stEmps}</strong> · Fichajes: <strong>${stLogs}</strong></div><div class="flex gap-2"><input data-sa-pin="${st.id}" type="text" maxlength="6" value="${escapeHtml(mgrPin)}" class="flex-1 rounded-xl border px-3 py-2 text-xs font-mono font-bold" /><button type="button" data-sa-save-pin="${st.id}" class="px-3 py-2 rounded-xl bg-[#1F2937] text-white text-xs font-extrabold">Guardar PIN</button></div></div>`; }).join('')}</div>
+            <div class="bg-white rounded-3xl border p-5 flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-base font-black">🛡️ Panel Superadministrador</h3><p class="text-xs text-gray-500">Supervisión en tiempo real de quién está trabajando en cada tienda y auditoría de fichajes borrados.</p></div><button type="button" id="btn-lock-superadmin" class="px-3.5 py-2 rounded-xl bg-gray-900 text-white text-xs font-extrabold">Ocultar panel</button></div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">${STORES.map(st => { const stLogs = (data.clockLogs || []).filter(c => c.storeId === st.id).length; const workingNow = data.employees.filter(e => e.storeId === st.id).map(e => ({ emp: e, state: getEmployeeClockState(e.id, st.id) })).filter(x => x.state.isOpenShift); const workingHtml = workingNow.length ? `<ul class="space-y-1.5 text-xs">${workingNow.map(({ emp, state }) => `<li class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200"><span class="font-bold text-emerald-950 truncate">🟢 ${escapeHtml(emp.name)}</span><span class="font-mono text-[11px] font-bold text-emerald-800 shrink-0">${escapeHtml(state.openInLog?.time || '')}</span></li>`).join('')}</ul>` : `<div class="text-xs text-gray-400 italic py-1">Nadie trabajando ahora.</div>`; return `<div class="bg-white rounded-3xl border p-5 space-y-3"><div class="flex items-center justify-between"><h4 class="text-sm font-black">${escapeHtml(st.name)}</h4><span class="px-2 py-0.5 rounded-full bg-red-50 text-[#E30613] text-[10px] font-black">${st.short}</span></div><div class="text-xs text-gray-500">En turno ahora: <strong>${workingNow.length}</strong> · Fichajes totales: <strong>${stLogs}</strong></div>${workingHtml}</div>`; }).join('')}</div>
             <div class="bg-white rounded-3xl border p-5 space-y-3"><h4 class="text-sm font-black">🗑️ Auditoría de fichajes borrados (${deletedClockLogs.length})</h4>${deletedClockLogs.length === 0 ? `<div class="text-xs text-gray-400 py-4 text-center">No hay fichajes borrados registrados.</div>` : `<div class="overflow-x-auto"><table class="w-full text-left border-collapse min-w-[640px] text-xs"><thead><tr class="border-b text-[10px] font-black uppercase text-gray-500"><th class="px-3 py-2">Borrado</th><th class="px-3 py-2">Tienda</th><th class="px-3 py-2">Empleado</th><th class="px-3 py-2">Fichaje</th><th class="px-3 py-2">Motivo</th><th class="px-3 py-2 text-right">Restaurar</th></tr></thead><tbody class="divide-y">${deletedClockLogs.slice(0, 100).map((d, idx) => { const orig = d.originalLog || {}; return `<tr><td class="px-3 py-2 font-mono">${escapeHtml(formatRequestedAt(d.deletedAt))}</td><td class="px-3 py-2 font-bold">${escapeHtml(getStore(orig.storeId)?.short || orig.storeId || '—')}</td><td class="px-3 py-2 font-bold">${escapeHtml(orig.employeeName || '—')}</td><td class="px-3 py-2 font-mono">${escapeHtml(orig.date || '')} ${escapeHtml(orig.time || '')} (${orig.type === 'in' ? 'IN' : 'OUT'})</td><td class="px-3 py-2 italic text-gray-600">${escapeHtml(d.reason || '—')}</td><td class="px-3 py-2 text-right"><button type="button" data-sa-restore="${idx}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Restaurar</button></td></tr>`; }).join('')}</tbody></table></div>`}</div>
           </div>`;
 
@@ -2477,7 +2821,7 @@ function openMonthlySignoffModal(empId, range, onDone) {
   const emp = getEmp(empId);
   const storeId = currentStoreId();
   const existing = getMonthSignoff(storeId, empId, range.monthKey);
-  const isOwnEmp = !isManager() && session.employeeId === empId;
+  const isOwnEmp = session.employeeId === empId;
 
   if (existing) {
     openModal({
