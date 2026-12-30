@@ -724,6 +724,17 @@ function mergeClockSignoffsById(localSignoffs, remoteSignoffs, deletedList = [])
         const newTasks = (nextData.tasks || []).filter(t => !prevTaskIds.has(t.id) && t.storeId === sId && !t.done && (session.role === 'manager' || t.assignedTo === 'all' || t.assignedTo === session.employeeId));
         if (newTasks.length) notifyUser('Nueva tarea asignada', newTasks[0].title);
 
+        if (session.role === 'manager') {
+          const prevDoneIds = new Set((prevData.tasks || []).filter(t => t.done).map(t => t.id));
+          const newlyDone = (nextData.tasks || []).filter(
+            t => t.done && !prevDoneIds.has(t.id) && t.storeId === sId && t.doneById !== session.employeeId
+          );
+          if (newlyDone.length) {
+            const last = newlyDone[newlyDone.length - 1];
+            notifyUser('Tarea completada', `${last.title} · Hecha por ${last.doneByName || '—'}`);
+          }
+        }
+
         const prevMsgs = prevData.chatMessages?.[sId] || [];
         const nextMsgs = nextData.chatMessages?.[sId] || [];
         const prevMsgIds = new Set(prevMsgs.map(m => m.id));
@@ -848,6 +859,13 @@ function mergeClockSignoffsById(localSignoffs, remoteSignoffs, deletedList = [])
       const getStoreEmployees = (includeManager = true) => data.employees.filter(e => e.storeId === currentStoreId() && (includeManager || !e.isManager));
       const getEmp = (id) => data.employees.find(e => e.id === id && e.storeId === currentStoreId());
       const getManagerEmp = () => data.employees.find(e => e.storeId === currentStoreId() && e.isManager);
+      const getCurrentActorName = () => {
+        if (!session) return '—';
+        const emp = data.employees.find(e => e.id === session.employeeId && e.storeId === currentStoreId());
+        if (emp?.name) return emp.name;
+        if (isManager()) return getManagerEmp()?.name || session.name || 'ENCARGADO';
+        return session.name || '—';
+      };
       const getStoreHours = () => data.hours.filter(h => h.storeId === currentStoreId());
       const getStoreVacations = () => data.vacations.filter(v => v.storeId === currentStoreId());
       const getStoreTasks = () => data.tasks.filter(t => t.storeId === currentStoreId());
@@ -1592,6 +1610,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         const tmrShift = findShiftForDate(session.employeeId, tmrIso)?.shift || '-';
         const empClockState = getEmployeeClockState(session.employeeId, currentStoreId());
         const nextType = empClockState.nextType;
+        const clockEmp = getEmp(session.employeeId) || { name: session.name };
 
         const filteredLogs = sortLogsChronologically(
           getStoreClockLogs()
@@ -1642,7 +1661,14 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
           <div class="space-y-5">
             <div class="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 sm:p-6 text-center space-y-4">
               <div class="text-xs font-extrabold uppercase tracking-wider text-gray-500">${DAYS_FULL[todayDate().getDay()]} ${todayDate().getDate()} de ${MONTHS_FULL[todayDate().getMonth()]}</div>
-              <div id="live-clock-display" class="text-4xl sm:text-5xl font-black font-mono tracking-tight text-[#1F2937]">${nowTimeStr()}:00</div>
+              <div class="flex items-center justify-center gap-4 sm:gap-5">
+                  <button type="button" id="btn-clock-avatar-profile" class="shrink-0 rounded-full cursor-pointer active:scale-95 transition-transform" title="Mi perfil">
+                    ${renderAvatarCircle(clockEmp, 'w-14 h-14 sm:w-16 sm:h-16 text-xl', { showPending: true })}
+                  </button>
+                  <div id="live-clock-display" class="text-4xl sm:text-5xl font-black font-mono tracking-tight text-[#1F2937] text-left">
+                    ${nowTimeStr()}:00
+                  </div>
+                </div>
               <div class="text-xs font-semibold ${hasCoords ? 'text-emerald-700' : 'text-gray-500'}">${hasCoords ? `📍 Radio activo: ${radius} m` : '📍 Fichaje sin restricción de radio'}</div>
               ${openShiftBannerHtml}
               <div class="max-w-md mx-auto"><input id="clock-note-input" type="text" placeholder="Nota / incidencia opcional" class="w-full rounded-xl border border-gray-300 bg-gray-50 px-3.5 py-2 text-xs font-medium" /></div>
@@ -1742,6 +1768,7 @@ DEVUELVE SOLO JSON VÁLIDO (sin markdown):
         };
         document.getElementById('btn-clock-in')?.addEventListener('click', () => doClock('in'));
         document.getElementById('btn-clock-out')?.addEventListener('click', () => doClock('out'));
+        document.getElementById('btn-clock-avatar-profile')?.addEventListener('click', openProfileModal);
         document.getElementById('btn-open-my-profile')?.addEventListener('click', openProfileModal);
         document.getElementById('toggle-clock-reminders')?.addEventListener('change', async (e) => {
           const checked = e.target.checked;
@@ -1855,7 +1882,10 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
                 ${filtered.length === 0 ? `<div class="md:col-span-2 bg-white rounded-3xl border border-dashed p-8 text-center text-sm text-gray-500">No hay tareas.</div>` : filtered.map(t => {
                   const assignee = t.assignedTo === 'all' ? 'Todos' : (getEmp(t.assignedTo)?.name || '—');
                   const isCarryover = !t.done && t.date && t.date < todayIso;
-                  return `<div class="bg-white rounded-2xl border p-4 flex items-start gap-3"><button type="button" data-toggle-task="${t.id}" class="w-7 h-7 rounded-lg border-2 flex items-center justify-center shrink-0 ${t.done ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-gray-300'}">${t.done ? '✓' : ''}</button><div class="flex-1 min-w-0"><div class="text-sm font-bold ${t.done ? 'line-through text-gray-400' : ''}">${escapeHtml(t.title)}</div><div class="flex flex-wrap items-center gap-1.5 mt-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${priBadge[t.priority] || priBadge.media}">${t.priority}</span><span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[10px] font-bold">${escapeHtml(assignee)}</span>${isCarryover ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Desde ${escapeHtml(t.date)}</span>` : (t.date ? `<span class="text-[10px] text-gray-400 font-mono">${escapeHtml(t.date)}</span>` : '')}</div></div>${isManager() ? `<button type="button" data-del-task="${t.id}" class="text-gray-400 hover:text-[#B8000B] font-bold">✕</button>` : ''}</div>`;
+                  const doneMeta = t.done
+                    ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Hecha por ${escapeHtml(t.doneByName || '—')}${t.doneAt ? ` · ${escapeHtml(formatRequestedAt(t.doneAt))}` : ''}</span>`
+                    : '';
+                  return `<div class="bg-white rounded-2xl border p-4 flex items-start gap-3"><button type="button" data-toggle-task="${t.id}" class="w-7 h-7 rounded-lg border-2 flex items-center justify-center shrink-0 ${t.done ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-gray-300'}">${t.done ? '✓' : ''}</button><div class="flex-1 min-w-0"><div class="text-sm font-bold ${t.done ? 'line-through text-gray-400' : ''}">${escapeHtml(t.title)}</div><div class="flex flex-wrap items-center gap-1.5 mt-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${priBadge[t.priority] || priBadge.media}">${t.priority}</span><span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[10px] font-bold">${escapeHtml(assignee)}</span>${doneMeta}${isCarryover ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Desde ${escapeHtml(t.date)}</span>` : (t.date ? `<span class="text-[10px] text-gray-400 font-mono">${escapeHtml(t.date)}</span>` : '')}</div></div>${isManager() ? `<button type="button" data-del-task="${t.id}" class="text-gray-400 hover:text-[#B8000B] font-bold">✕</button>` : ''}</div>`;
                 }).join('')}
               </div>
             </div>
@@ -1867,7 +1897,22 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
           data.tasks.unshift({ id: uid(), storeId: currentStoreId(), title: document.getElementById('t-title').value.trim(), assignedTo: document.getElementById('t-assign').value, priority: document.getElementById('t-pri').value, date: document.getElementById('t-date').value || todayIso, time: document.getElementById('t-time').value || '', done: false });
           safeSaveData(); renderAll(); showToast('Tarea subida');
         });
-        document.querySelectorAll('[data-toggle-task]').forEach(b => b.addEventListener('click', () => { const t = data.tasks.find(x => x.id === b.dataset.toggleTask); if (t) { t.done = !t.done; safeSaveData(); renderAll(); } }));
+        document.querySelectorAll('[data-toggle-task]').forEach(b => b.addEventListener('click', () => {
+          const t = data.tasks.find(x => x.id === b.dataset.toggleTask);
+          if (!t) return;
+          t.done = !t.done;
+          if (t.done) {
+            t.doneById = session?.employeeId || null;
+            t.doneByName = getCurrentActorName();
+            t.doneAt = Date.now();
+          } else {
+            t.doneById = null;
+            t.doneByName = '';
+            t.doneAt = null;
+          }
+          safeSaveData({ immediate: true });
+          renderAll();
+        }));
         document.querySelectorAll('[data-del-task]').forEach(b => b.addEventListener('click', () => { data.tasks = data.tasks.filter(x => x.id !== b.dataset.delTask); safeSaveData(); renderAll(); }));
       }
 
@@ -2265,11 +2310,11 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
           const emp = data.employees.find(x => x.id === btn.dataset.avReject);
           if (!emp) return;
           emp.pendingAvatarUrl = '';
-          emp.avatarStatus = emp.avatarUrl ? 'approved' : 'rejected';
+          emp.avatarStatus = emp.avatarUrl ? 'approved' : 'none';
           emp.avatarUpdatedAt = Date.now();
           safeSaveData({ immediate: true });
           renderAll();
-          showToast(`Avatar pendiente de ${emp.name} rechazado`, 'info');
+          showToast(`Avatar de ${emp.name} rechazado`, 'info');
         }));
 
         document.querySelectorAll('[data-edit-avatar]').forEach(btn => btn.addEventListener('click', () => {
@@ -2279,15 +2324,13 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
           openModal({
             title: `Avatar · ${emp.name}`,
             bodyHtml: `
-              <div class="flex flex-col items-center gap-4 py-2">
-                <div id="mgr-av-preview">${renderAvatarCircle({ ...emp, avatarUrl: draftAvatar }, 'w-24 h-24 text-3xl')}</div>
-                <div class="flex flex-wrap justify-center gap-2">
-                  <label class="px-4 py-2 rounded-xl bg-[#E30613] text-white text-xs font-extrabold cursor-pointer">
-                    Subir / cambiar foto
-                    <input id="mgr-av-file" type="file" accept="image/*" class="hidden" />
-                  </label>
-                  <button type="button" id="mgr-av-clear" class="px-4 py-2 rounded-xl bg-red-50 text-[#B8000B] text-xs font-extrabold">Borrar foto</button>
-                </div>
+              <div class="space-y-3 text-center">
+                <div id="mgr-av-preview" class="flex justify-center">${renderAvatarCircle({ ...emp, avatarUrl: draftAvatar }, 'w-20 h-20 text-2xl')}</div>
+                <label class="inline-block px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-extrabold cursor-pointer">
+                  Subir foto
+                  <input id="mgr-av-file" type="file" accept="image/*" class="hidden" />
+                </label>
+                ${(emp.avatarUrl || emp.pendingAvatarUrl) ? `<button type="button" id="mgr-av-clear" class="block mx-auto text-xs font-bold text-[#B8000B]">Quitar avatar</button>` : ''}
               </div>`,
             buttons: [
               { text: 'Cancelar' },
@@ -2301,7 +2344,7 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
                   emp.avatarUpdatedAt = Date.now();
                   safeSaveData({ immediate: true });
                   renderAll();
-                  showToast(`Avatar de ${emp.name} actualizado`);
+                  showToast('Avatar actualizado');
                 }
               }
             ]
@@ -2309,374 +2352,300 @@ const ok = confirm(`¿Anular la firma de ${mk} para que el empleado tenga que vo
           document.getElementById('mgr-av-file')?.addEventListener('change', async (ev) => {
             const f = ev.target.files?.[0];
             if (!f) return;
-            draftAvatar = await compressAvatarFile(f, 180, 0.7);
+            draftAvatar = await compressAvatarFile(f, 180, 0.72);
             const prev = document.getElementById('mgr-av-preview');
-            if (prev) prev.innerHTML = renderAvatarCircle({ ...emp, avatarUrl: draftAvatar }, 'w-24 h-24 text-3xl');
+            if (prev) prev.innerHTML = renderAvatarCircle({ ...emp, avatarUrl: draftAvatar }, 'w-20 h-20 text-2xl');
           });
           document.getElementById('mgr-av-clear')?.addEventListener('click', () => {
             draftAvatar = '';
             const prev = document.getElementById('mgr-av-preview');
-            if (prev) prev.innerHTML = renderAvatarCircle({ ...emp, avatarUrl: '' }, 'w-24 h-24 text-3xl');
+            if (prev) prev.innerHTML = renderAvatarCircle({ ...emp, avatarUrl: '' }, 'w-20 h-20 text-2xl');
           });
         }));
       }
 
       // ---------- SUPERADMIN ----------
       function renderSuperAdmin(container) {
-        const todayIso = toIso(todayDate());
-        const cards = STORES.map(store => {
-          const emps = (data.employees || []).filter(e => e.storeId === store.id);
-          const onShift = emps.filter(emp => getEmployeeClockState(emp.id, store.id).isOpenShift);
-          return `<div class="bg-white rounded-3xl border p-5 space-y-2"><h4 class="text-base font-black">${escapeHtml(store.name)}</h4><div class="text-xs font-bold text-emerald-700">🟢 En turno ahora: ${onShift.length}</div><div class="text-xs">${onShift.length ? onShift.map(x => escapeHtml(x.name)).join(', ') : 'Nadie en turno'}</div></div>`;
-        }).join('');
-        container.innerHTML = `<div class="space-y-4"><div class="bg-[#1F2937] text-white rounded-3xl p-5 flex justify-between items-center"><h3 class="text-lg font-black">👁️ Panel Superadministrador</h3><button type="button" id="btn-sa-hide" class="px-3 py-2 rounded-xl bg-[#E30613] text-xs font-extrabold">Ocultar</button></div><div class="grid grid-cols-1 lg:grid-cols-3 gap-4">${cards}</div></div>`;
-        document.getElementById('btn-sa-hide')?.addEventListener('click', () => { superAdminUnlocked = false; activeTab = 'clock'; renderAll(); });
+        if (!session || !isManager() || !superAdminUnlocked) { container.innerHTML = `<div class="bg-white rounded-3xl border p-8 text-center text-sm text-gray-500">Acceso restringido.</div>`; return; }
+        const deletedClockLogs = data.deletedClockLogs || [];
+        container.innerHTML = `
+          <div class="space-y-5">
+            <div class="bg-white rounded-3xl border p-5 flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-base font-black">🛡️ Panel Superadministrador</h3><p class="text-xs text-gray-500">Auditoría de fichajes borrados, PINs de tiendas y mantenimiento global.</p></div><button type="button" id="btn-lock-superadmin" class="px-3.5 py-2 rounded-xl bg-gray-900 text-white text-xs font-extrabold">Ocultar panel</button></div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">${STORES.map(st => { const mgrPin = data.managerPins[st.id] || '1234', stEmps = data.employees.filter(e => e.storeId === st.id && !e.isManager).length, stLogs = (data.clockLogs || []).filter(c => c.storeId === st.id).length; return `<div class="bg-white rounded-3xl border p-5 space-y-3"><div class="flex items-center justify-between"><h4 class="text-sm font-black">${escapeHtml(st.name)}</h4><span class="px-2 py-0.5 rounded-full bg-red-50 text-[#E30613] text-[10px] font-black">${st.short}</span></div><div class="text-xs text-gray-500">Empleados: <strong>${stEmps}</strong> · Fichajes: <strong>${stLogs}</strong></div><div class="flex gap-2"><input data-sa-pin="${st.id}" type="text" maxlength="6" value="${escapeHtml(mgrPin)}" class="flex-1 rounded-xl border px-3 py-2 text-xs font-mono font-bold" /><button type="button" data-sa-save-pin="${st.id}" class="px-3 py-2 rounded-xl bg-[#1F2937] text-white text-xs font-extrabold">Guardar PIN</button></div></div>`; }).join('')}</div>
+            <div class="bg-white rounded-3xl border p-5 space-y-3"><h4 class="text-sm font-black">🗑️ Auditoría de fichajes borrados (${deletedClockLogs.length})</h4>${deletedClockLogs.length === 0 ? `<div class="text-xs text-gray-400 py-4 text-center">No hay fichajes borrados registrados.</div>` : `<div class="overflow-x-auto"><table class="w-full text-left border-collapse min-w-[640px] text-xs"><thead><tr class="border-b text-[10px] font-black uppercase text-gray-500"><th class="px-3 py-2">Borrado</th><th class="px-3 py-2">Tienda</th><th class="px-3 py-2">Empleado</th><th class="px-3 py-2">Fichaje</th><th class="px-3 py-2">Motivo</th><th class="px-3 py-2 text-right">Restaurar</th></tr></thead><tbody class="divide-y">${deletedClockLogs.slice(0, 100).map((d, idx) => { const orig = d.originalLog || {}; return `<tr><td class="px-3 py-2 font-mono">${escapeHtml(formatRequestedAt(d.deletedAt))}</td><td class="px-3 py-2 font-bold">${escapeHtml(getStore(orig.storeId)?.short || orig.storeId || '—')}</td><td class="px-3 py-2 font-bold">${escapeHtml(orig.employeeName || '—')}</td><td class="px-3 py-2 font-mono">${escapeHtml(orig.date || '')} ${escapeHtml(orig.time || '')} (${orig.type === 'in' ? 'IN' : 'OUT'})</td><td class="px-3 py-2 italic text-gray-600">${escapeHtml(d.reason || '—')}</td><td class="px-3 py-2 text-right"><button type="button" data-sa-restore="${idx}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Restaurar</button></td></tr>`; }).join('')}</tbody></table></div>`}</div>
+          </div>`;
+
+        document.getElementById('btn-lock-superadmin')?.addEventListener('click', () => { superAdminUnlocked = false; activeTab = 'clock'; renderAll(); });
+        document.querySelectorAll('[data-sa-save-pin]').forEach(btn => btn.addEventListener('click', () => { const sId = btn.dataset.saSavePin, inp = document.querySelector(`[data-sa-pin="${sId}"]`), newPin = inp?.value.trim(); if (!newPin) return; data.managerPins[sId] = newPin; const mgrEmp = data.employees.find(e => e.storeId === sId && e.isManager); if (mgrEmp) mgrEmp.pin = newPin; safeSaveData(); showToast(`PIN de ${getStore(sId).short} actualizado`); }));
+        document.querySelectorAll('[data-sa-restore]').forEach(btn => btn.addEventListener('click', () => { const idx = parseInt(btn.dataset.saRestore, 10), entry = data.deletedClockLogs?.[idx]; if (!entry?.originalLog) return; pendingClockIds.add(entry.originalLog.id); data.clockLogs.unshift(entry.originalLog); data.deletedClockLogs.splice(idx, 1); safeSaveData({ immediate: true }); renderSuperAdmin(container); showToast('Fichaje restaurado'); }));
       }
 
       // ---------- NAVEGACIÓN ----------
+      function getNavItems() {
+        const company = getCompanyInfo(), showTemp = isManager() || !!company.showTempToEmployees, showChat = isManager() || !!company.chatEnabled;
+        const items = [
+          { id: 'clock', label: 'Fichaje', icon: '⏱️' },
+          { id: 'tasks', label: 'Tareas', icon: '✓' },
+          { id: 'hours', label: 'Horas', icon: '🕒' },
+          { id: 'vacations', label: 'Vacaciones', icon: '🏖️' },
+          { id: 'schedules', label: 'Horarios', icon: '📅' }
+        ];
+        if (showTemp) items.push({ id: 'temp', label: 'Registros', icon: '🌡️' });
+        if (showChat) items.push({ id: 'chat', label: 'Chat', icon: '💬' });
+        if (isManager()) items.push({ id: 'team', label: 'Equipo', icon: '👥' });
+        if (isManager() && superAdminUnlocked) items.push({ id: 'superadmin', label: 'SuperAdmin', icon: '🛡️' });
+        return items;
+      }
+
       function renderNav() {
-        const pendingVacs = getStoreVacations().filter(v => v.status === 'pending').length;
-        const pendingTasks = getStoreTasks().filter(t => !t.done && (isManager() || t.assignedTo === 'all' || t.assignedTo === session.employeeId)).length;
-        const unreadChat = getUnreadChatCount(currentStoreId());
-        const co = getCompanyInfo();
-        const items = isManager()
-          ? [{ id: 'clock', label: 'Fichaje', icon: '⏱️' }, { id: 'hours', label: 'Horas', icon: '🕒' }, { id: 'vacations', label: 'Vacaciones', icon: '📅', badge: pendingVacs }, { id: 'schedules', label: 'Horarios', icon: '🗓️' }, { id: 'tasks', label: 'Tareas', icon: '✅', badge: pendingTasks }, { id: 'temp', label: 'Registros', icon: '🌡️' }, { id: 'chat', label: 'Chat', icon: '💬', badge: unreadChat }, { id: 'team', label: 'Equipo', icon: '👥' }, ...(superAdminUnlocked ? [{ id: 'superadmin', label: 'Superadmin', icon: '👁️' }] : [])]
-          : [{ id: 'clock', label: 'Fichaje', icon: '⏱️' }, { id: 'tasks', label: 'Tareas', icon: '✅', badge: pendingTasks }, { id: 'schedules', label: 'Horarios', icon: '🗓️' }, { id: 'hours', label: 'Horas', icon: '🕒' }, { id: 'vacations', label: 'Vacaciones', icon: '📅' }, ...(co.showTempToEmployees ? [{ id: 'temp', label: 'Registros', icon: '🌡️' }] : []), ...(co.chatEnabled ? [{ id: 'chat', label: 'Chat', icon: '💬', badge: unreadChat }] : [])];
-        const activeItem = items.find(i => i.id === activeTab) || items[0];
-        document.getElementById('header-page-title').textContent = activeItem.label;
-        document.getElementById('desktop-nav').innerHTML = items.map(it => `<button type="button" data-nav-tab="${it.id}" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold ${activeTab === it.id ? 'bg-[#E30613] text-white' : 'text-gray-700 hover:bg-gray-100'}"><span class="flex items-center gap-2.5"><span>${it.icon}</span><span>${it.label}</span></span>${it.id === 'chat' ? `<span class="chat-badge px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === it.id ? 'bg-white text-[#E30613]' : 'bg-red-100 text-[#B8000B]'} ${it.badge ? '' : 'hidden'}">${it.badge > 99 ? '99+' : (it.badge || 0)}</span>` : (it.badge ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === it.id ? 'bg-white text-[#E30613]' : 'bg-red-100 text-[#B8000B]'}">${it.badge}</span>` : '')}</button>`).join('');
-        document.getElementById('mobile-nav').innerHTML = items.map(it => `<button type="button" data-nav-tab="${it.id}" class="relative flex flex-col items-center justify-center flex-1 py-1.5 px-1 rounded-xl ${activeTab === it.id ? 'text-[#E30613]' : 'text-gray-500'}"><span class="relative text-lg leading-none mb-0.5">${it.icon}${it.id === 'chat' ? `<span class="chat-badge absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#E30613] text-white text-[9px] font-black flex items-center justify-center ${it.badge ? '' : 'hidden'}">${it.badge > 99 ? '99+' : (it.badge || 0)}</span>` : (it.badge ? `<span class="absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#E30613] text-white text-[9px] font-black flex items-center justify-center">${it.badge > 99 ? '99+' : it.badge}</span>` : '')}</span><span class="text-[10px] font-extrabold truncate">${it.label}</span></button>`).join('');
+        const navItems = getNavItems(), unreadChat = getUnreadChatCount(currentStoreId());
+        const renderBtn = (item, mobile) => {
+          const active = activeTab === item.id, badgeHtml = item.id === 'chat' ? `<span class="chat-badge ${unreadChat > 0 ? '' : 'hidden'} ${mobile ? 'ml-1 px-1.5 py-0.5 text-[9px]' : 'ml-auto px-1.5 py-0.5 text-[10px]'} rounded-full bg-[#E30613] text-white font-black">${unreadChat > 99 ? '99+' : unreadChat}</span>` : '';
+          if (mobile) return `<button type="button" data-nav-tab="${item.id}" class="flex flex-col items-center justify-center py-1 px-2 rounded-xl min-w-[54px] ${active ? 'text-[#E30613] bg-red-50 font-extrabold' : 'text-gray-500 font-semibold'}"><span class="text-base leading-none relative">${item.icon}${item.id === 'chat' ? `<span class="chat-badge ${unreadChat > 0 ? '' : 'hidden'} absolute -top-1.5 -right-2.5 px-1 rounded-full bg-[#E30613] text-white text-[9px] font-black">${unreadChat > 99 ? '99+' : unreadChat}</span>` : ''}</span><span class="text-[10px] mt-1 truncate max-w-[64px]">${item.label}</span></button>`;
+          return `<button type="button" data-nav-tab="${item.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition ${active ? 'bg-[#E30613] text-white font-extrabold shadow-sm' : 'text-gray-700 hover:bg-gray-100 font-semibold'}"><span class="text-base">${item.icon}</span><span>${item.label}</span>${badgeHtml}</button>`;
+        };
+        const dNav = document.getElementById('desktop-nav'), mNav = document.getElementById('mobile-nav');
+        if (dNav) dNav.innerHTML = navItems.map(i => renderBtn(i, false)).join('');
+        if (mNav) mNav.innerHTML = navItems.map(i => renderBtn(i, true)).join('');
         document.querySelectorAll('[data-nav-tab]').forEach(btn => btn.addEventListener('click', () => { activeTab = btn.dataset.navTab; renderAll(); }));
+      }
+
+      function renderHeaderAndSidebar() {
+        const store = getStore(currentStoreId()), emp = getEmp(session.employeeId) || { name: session.name }, navItems = getNavItems();
+        if (!navItems.some(i => i.id === activeTab)) activeTab = 'clock';
+        const curNav = navItems.find(i => i.id === activeTab) || navItems[0], now = todayDate();
+        document.getElementById('sidebar-store-label').textContent = store.name;
+        document.getElementById('sidebar-avatar').innerHTML = renderAvatarCircle(emp, 'w-9 h-9 text-sm');
+        document.getElementById('sidebar-user-name').textContent = emp.name;
+        document.getElementById('sidebar-role-badge').textContent = isManager() ? 'Encargado de Tienda' : 'Empleado';
+        document.getElementById('header-page-title').textContent = curNav.label;
+        document.getElementById('header-store-badge').textContent = store.short;
+        document.getElementById('header-date-label').textContent = `${DAYS_FULL[now.getDay()]}, ${now.getDate()} ${MONTHS_FULL[now.getMonth()]}`;
       }
 
       function renderAll() {
         if (!session) return;
-        const s = getStore(currentStoreId());
-        document.getElementById('sidebar-store-label').textContent = s.name;
-        document.getElementById('header-store-badge').textContent = s.name;
-        const td = todayDate();
-        document.getElementById('header-date-label').textContent = `${DAYS_FULL[td.getDay()]} ${td.getDate()} de ${MONTHS_FULL[td.getMonth()]} ${td.getFullYear()}`;
-        document.getElementById('sidebar-user-name').textContent = session.name;
-        const currentEmpObj = data.employees.find(e => e.id === session.employeeId && e.storeId === currentStoreId()) || { name: session.name, colorId: 'red' };
-const sbAvatarEl = document.getElementById('sidebar-avatar');
-if (sbAvatarEl) {
-  sbAvatarEl.className = 'shrink-0';
-  sbAvatarEl.innerHTML = renderAvatarCircle(currentEmpObj, 'w-9 h-9 text-sm', { showPending: true });
-}
-const sbProfileTrigger = sbAvatarEl?.parentElement;
-        if (sbProfileTrigger && !sbProfileTrigger.dataset.profileBound) {
-          sbProfileTrigger.dataset.profileBound = '1';
-          sbProfileTrigger.classList.add('cursor-pointer', 'hover:opacity-85', 'rounded-xl', 'p-1', '-m-1');
-          sbProfileTrigger.title = 'Editar mi avatar o PIN';
-          sbProfileTrigger.addEventListener('click', openProfileModal);
-        }
-        document.getElementById('sidebar-role-badge').textContent = isManager() ? `Encargado · ${s.short}` : `Empleado · ${s.short}`;
+        renderHeaderAndSidebar();
         renderNav();
-        const c = document.getElementById('tab-content'), co = getCompanyInfo();
-        if (activeTab === 'clock') renderClock(c);
-        else if (activeTab === 'tasks') renderTasks(c);
-        else if (activeTab === 'schedules') renderSchedules(c);
-        else if (activeTab === 'hours') renderHours(c);
-        else if (activeTab === 'vacations') renderVacations(c);
-        else if (activeTab === 'temp' && (isManager() || co.showTempToEmployees)) renderTempRecords(c);
-        else if (activeTab === 'chat' && (isManager() || co.chatEnabled)) renderChat(c);
-        else if (activeTab === 'team' && isManager()) renderTeam(c);
-        else if (activeTab === 'superadmin' && isManager() && superAdminUnlocked) renderSuperAdmin(c);
-      }
-      function openProfileModal() {
-        if (!session) return;
-        const storeId = currentStoreId();
-        const emp = data.employees.find(e => e.id === session.employeeId && e.storeId === storeId);
-        if (!emp) return;
-
-        let draftAvatar = emp.pendingAvatarUrl || emp.avatarUrl || '';
-        let draftChanged = false;
-
-        openModal({
-          title: `Mi perfil · ${emp.name}`,
-          bodyHtml: `
-            <div class="space-y-4">
-              <div class="flex items-center gap-4 p-3 rounded-2xl bg-gray-50 border border-gray-200">
-                <div id="prof-avatar-preview">${renderAvatarCircle({ ...emp, avatarUrl: draftAvatar }, 'w-16 h-16 text-xl', { showPending: false })}</div>
-                <div class="space-y-1.5 min-w-0">
-                  <div class="text-xs font-black text-gray-800">${escapeHtml(emp.name)}</div>
-                  <div class="text-[11px] text-gray-500">
-                    ${isManager()
-                      ? 'Como encargado, tu foto se aplica al instante.'
-                      : (emp.pendingAvatarUrl
-                          ? '<span class="text-amber-700 font-bold">Tienes una foto pendiente de validar.</span>'
-                          : 'Al subir foto, el encargado deberá validarla.')}
-                  </div>
-                  <div class="flex flex-wrap gap-2 pt-1">
-                    <label class="px-3 py-1.5 rounded-xl bg-[#E30613] text-white text-xs font-extrabold cursor-pointer">
-                      Subir foto
-                      <input id="prof-avatar-file" type="file" accept="image/*" class="hidden" />
-                    </label>
-                    ${(emp.avatarUrl || emp.pendingAvatarUrl) ? `<button type="button" id="prof-avatar-clear" class="px-3 py-1.5 rounded-xl bg-red-50 text-[#B8000B] text-xs font-bold">Quitar</button>` : ''}
-                  </div>
-                </div>
-              </div>
-
-              <div class="border-t border-gray-200 pt-3 space-y-2.5">
-                <div class="text-xs font-black uppercase text-gray-500">Cambiar mi PIN</div>
-                <input id="prof-pin-current" type="password" inputmode="numeric" maxlength="6" placeholder="PIN actual" class="w-full rounded-xl border px-3 py-2 text-sm font-mono font-bold tracking-widest" />
-                <div class="grid grid-cols-2 gap-2">
-                  <input id="prof-pin-new" type="password" inputmode="numeric" maxlength="6" placeholder="Nuevo PIN (4-6)" class="rounded-xl border px-3 py-2 text-sm font-mono font-bold tracking-widest" />
-                  <input id="prof-pin-confirm" type="password" inputmode="numeric" maxlength="6" placeholder="Repetir PIN" class="rounded-xl border px-3 py-2 text-sm font-mono font-bold tracking-widest" />
-                </div>
-                <p id="prof-err" class="hidden text-xs font-bold text-[#B8000B]"></p>
-              </div>
-            </div>`,
-          buttons: [
-            { text: 'Cancelar' },
-            {
-              text: 'Guardar cambios',
-              className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
-              close: false,
-              onClick: () => {
-                const errEl = document.getElementById('prof-err');
-                const curPin = document.getElementById('prof-pin-current').value.trim();
-                const newPin = document.getElementById('prof-pin-new').value.trim();
-                const confPin = document.getElementById('prof-pin-confirm').value.trim();
-
-                const wantsPinChange = !!(curPin || newPin || confPin);
-                if (wantsPinChange) {
-                  const expectedPin = isManager() ? String(data.managerPins[storeId] || '') : String(emp.pin || '');
-                  if (curPin !== expectedPin) {
-                    errEl.textContent = 'El PIN actual no es correcto.';
-                    errEl.classList.remove('hidden');
-                    return;
-                  }
-                  if (!/^\d{4,6}$/.test(newPin)) {
-                    errEl.textContent = 'El nuevo PIN debe tener entre 4 y 6 dígitos.';
-                    errEl.classList.remove('hidden');
-                    return;
-                  }
-                  if (newPin !== confPin) {
-                    errEl.textContent = 'La confirmación del PIN no coincide.';
-                    errEl.classList.remove('hidden');
-                    return;
-                  }
-                  emp.pin = newPin;
-                  emp.pinUpdatedAt = Date.now();
-                  if (isManager()) data.managerPins[storeId] = newPin;
-                }
-
-                if (draftChanged) {
-                  emp.avatarUpdatedAt = Date.now();
-                  if (isManager()) {
-                    emp.avatarUrl = draftAvatar;
-                    emp.pendingAvatarUrl = '';
-                    emp.avatarStatus = draftAvatar ? 'approved' : 'none';
-                  } else {
-                    emp.pendingAvatarUrl = draftAvatar;
-                    emp.avatarStatus = draftAvatar ? 'pending' : (emp.avatarUrl ? 'approved' : 'none');
-                  }
-                }
-
-                if (!wantsPinChange && !draftChanged) {
-                  closeModal();
-                  return;
-                }
-
-                safeSaveData({ immediate: true });
-                populateLoginSelects();
-                closeModal();
-                renderAll();
-                showToast(
-                  draftChanged && !isManager() && draftAvatar
-                    ? 'Avatar enviado a validación del encargado'
-                    : 'Perfil actualizado'
-                );
-              }
-            }
-          ]
-        });
-
-        document.getElementById('prof-avatar-file')?.addEventListener('change', async (ev) => {
-          const f = ev.target.files?.[0];
-          if (!f) return;
-          draftAvatar = await compressAvatarFile(f, 180, 0.7);
-          draftChanged = true;
-          const prev = document.getElementById('prof-avatar-preview');
-          if (prev) prev.innerHTML = renderAvatarCircle({ ...emp, avatarUrl: draftAvatar }, 'w-16 h-16 text-xl');
-        });
-
-        document.getElementById('prof-avatar-clear')?.addEventListener('click', () => {
-          draftAvatar = '';
-          draftChanged = true;
-          const prev = document.getElementById('prof-avatar-preview');
-          if (prev) prev.innerHTML = renderAvatarCircle({ ...emp, avatarUrl: '' }, 'w-16 h-16 text-xl');
-        });
-      }
-      function getPreviousMonthRange(refDate = todayDate()) {
-        const firstOfPrev = new Date(refDate.getFullYear(), refDate.getMonth() - 1, 1);
-        const lastOfPrev = new Date(refDate.getFullYear(), refDate.getMonth(), 0);
-        const monthKey = `${firstOfPrev.getFullYear()}-${String(firstOfPrev.getMonth() + 1).padStart(2, '0')}`;
-        return {
-          monthKey,
-          label: `${MONTHS_FULL[firstOfPrev.getMonth()]} ${firstOfPrev.getFullYear()}`,
-          fromIso: toIso(firstOfPrev),
-          toIso: toIso(lastOfPrev)
-        };
+        const container = document.getElementById('tab-content');
+        container.innerHTML = '';
+        if (activeTab === 'clock') renderClock(container);
+        else if (activeTab === 'tasks') renderTasks(container);
+        else if (activeTab === 'hours') renderHours(container);
+        else if (activeTab === 'vacations') renderVacations(container);
+        else if (activeTab === 'schedules') renderSchedules(container);
+        else if (activeTab === 'temp') renderTempRecords(container);
+        else if (activeTab === 'chat') renderChat(container);
+        else if (activeTab === 'team') renderTeam(container);
+        else if (activeTab === 'superadmin') renderSuperAdmin(container);
       }
 
-      function getMonthSignoff(storeId, empId, monthKey) {
-        return (data.clockSignoffs || []).find(
-          s => s.storeId === storeId && s.employeeId === empId && s.monthKey === monthKey
-        ) || null;
+      function enterApp() {
+        document.getElementById('login-view').classList.add('hidden');
+        document.getElementById('main-view').classList.remove('hidden');
+        selectedWeekId = getAutoWeekId();
+        recalculatePendingPersonalAbsences(currentStoreId());
+        renderAll();
+        checkClockReminders();
+        checkClockPopupReminder();
       }
-      function revokeMonthSignoff(storeId, empId, monthKey) {
-  const signId = `sign_${storeId}_${empId}_${monthKey}`;
-  data.clockSignoffs = (data.clockSignoffs || []).filter(
-    s => !(s.id === signId || (s.storeId === storeId && s.employeeId === empId && s.monthKey === monthKey))
-  );
-  if (!Array.isArray(data.deletedClockSignoffs)) data.deletedClockSignoffs = [];
-  const deletedAt = new Date().toISOString();
-  data.deletedClockSignoffs = mergeDeletedSignoffsById(
-    data.deletedClockSignoffs,
-    [{ id: signId, storeId, employeeId: empId, monthKey, deletedAt }]
-  );
-  try {
-    sessionStorage.removeItem(`suma_sign_dismiss_${storeId}_${empId}_${monthKey}`);
-  } catch (e) {}
+
+      function logout() { session = null; superAdminUnlocked = false; safeClearSession(); document.getElementById('main-view').classList.add('hidden'); document.getElementById('login-view').classList.remove('hidden'); populateLoginSelects(); }
+
+      function isFullMonthRange(fromIso, toIso) {
+  if (!fromIso || !toIso) return false;
+  const f = parseIso(fromIso), t = parseIso(toIso);
+  if (isNaN(f.getTime()) || isNaN(t.getTime())) return false;
+  if (f.getFullYear() !== t.getFullYear() || f.getMonth() !== t.getMonth()) return false;
+  const lastDay = new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate();
+  return f.getDate() === 1 && t.getDate() === lastDay;
 }
 
-      function isFullMonthRange(fromIso, toIsoStr) {
-        if (!fromIso || !toIsoStr) return false;
-        const a = parseIso(fromIso), b = parseIso(toIsoStr);
-        if (a.getFullYear() !== b.getFullYear() || a.getMonth() !== b.getMonth()) return false;
-        const lastDay = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate();
-        return a.getDate() === 1 && b.getDate() === lastDay;
+function getMonthSignoff(storeId, empId, monthKey) {
+  return (data.clockSignoffs || []).find(s => s.storeId === storeId && s.employeeId === empId && s.monthKey === monthKey) || null;
+}
+
+function revokeMonthSignoff(storeId, empId, monthKey) {
+  const existing = getMonthSignoff(storeId, empId, monthKey);
+  if (!existing) return;
+  if (!Array.isArray(data.deletedClockSignoffs)) data.deletedClockSignoffs = [];
+  data.deletedClockSignoffs.push({ id: existing.id, deletedAt: new Date().toISOString() });
+  data.clockSignoffs = (data.clockSignoffs || []).filter(s => !(s.storeId === storeId && s.employeeId === empId && s.monthKey === monthKey));
+}
+
+function openMonthlySignoffModal(empId, range, onDone) {
+  const emp = getEmp(empId);
+  const storeId = currentStoreId();
+  const existing = getMonthSignoff(storeId, empId, range.monthKey);
+  const isOwnEmp = !isManager() && session.employeeId === empId;
+
+  if (existing) {
+    openModal({
+      title: `✅ Mes firmado · ${emp?.name || ''}`,
+      bodyHtml: `
+        <div class="space-y-3 text-xs">
+          <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950">
+            <div><strong>Período:</strong> ${escapeHtml(range.label)}</div>
+            <div><strong>Firmado por:</strong> ${escapeHtml(existing.signedByName || emp?.name || '')}</div>
+            <div><strong>Fecha:</strong> ${escapeHtml(formatRequestedAt(existing.signedAt))}</div>
+          </div>
+          ${existing.signatureImg ? `<div class="flex justify-center p-2 bg-white border rounded-2xl"><img src="${existing.signatureImg}" class="h-24 object-contain" /></div>` : ''}
+        </div>`,
+      buttons: [{ text: 'Cerrar' }]
+    });
+    return;
+  }
+
+  if (!isOwnEmp) {
+    openModal({
+      title: `✍️ Pendiente de firma · ${emp?.name || ''}`,
+      bodyHtml: `<p class="text-xs text-gray-600">El mes <strong>${escapeHtml(range.label)}</strong> aún no está firmado por <strong>${escapeHtml(emp?.name || '')}</strong>. Debe firmarlo el propio empleado desde su sesión.</p>`,
+      buttons: [{ text: 'Cerrar' }]
+    });
+    return;
+  }
+
+  openModal({
+    title: `✍️ Firmar conformidad · ${range.label}`,
+    bodyHtml: `
+      <div class="space-y-3">
+        <div class="p-3 rounded-2xl bg-gray-50 border text-xs">
+          Confirmo la conformidad de mis fichajes de <strong>${escapeHtml(range.label)}</strong> (${escapeHtml(emp?.name || '')}).
+        </div>
+        <div class="rounded-2xl border-2 border-dashed border-gray-300 bg-white overflow-hidden">
+          <canvas id="mo-sig-canvas" width="380" height="160" class="w-full h-40 touch-none cursor-crosshair block"></canvas>
+        </div>
+        <button type="button" id="mo-sig-clear" class="px-3 py-1.5 rounded-xl bg-gray-100 text-xs font-bold">Limpiar firma</button>
+      </div>`,
+    buttons: [
+      { text: 'Cancelar' },
+      {
+        text: 'Guardar firma',
+        className: 'px-4 py-2 rounded-xl text-sm font-bold bg-emerald-600 text-white',
+        onClick: async () => {
+          const canvas = document.getElementById('mo-sig-canvas');
+          if (!hasDrawn) { showToast('Dibuja tu firma antes de guardar', 'warning'); return; }
+          const sigId = `sig_${storeId}_${empId}_${range.monthKey}`;
+          if (!Array.isArray(data.clockSignoffs)) data.clockSignoffs = [];
+          data.clockSignoffs = data.clockSignoffs.filter(s => s.id !== sigId);
+          data.clockSignoffs.push({
+            id: sigId,
+            storeId,
+            employeeId: empId,
+            monthKey: range.monthKey,
+            signedByName: emp?.name || session.name,
+            signedAt: new Date().toISOString(),
+            signatureImg: canvas.toDataURL('image/png')
+          });
+          await safeSaveData({ immediate: true });
+          showToast(`Mes ${range.label} firmado`);
+          if (onDone) onDone();
+        }
       }
+    ]
+  });
 
-      function openMonthlySignoffModal(empId, range, onSaved) {
-        const storeId = currentStoreId();
-        const emp = getEmp(empId);
-        if (!emp) return;
-        const logs = sortLogsChronologically(
-          getStoreClockLogs().filter(c => c.employeeId === empId && c.date >= range.fromIso && c.date <= range.toIso)
-        );
-        const summary = computeWorkedHoursSummary(logs);
+  const canvas = document.getElementById('mo-sig-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.strokeStyle = '#111827';
+  let drawing = false, hasDrawn = false;
+  const getPos = (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    const cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    return { x: (cx - rect.left) * (canvas.width / rect.width), y: (cy - rect.top) * (canvas.height / rect.height) };
+  };
+  const start = (ev) => { ev.preventDefault(); drawing = true; hasDrawn = true; const p = getPos(ev); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+  const move = (ev) => { if (!drawing) return; ev.preventDefault(); const p = getPos(ev); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+  const end = () => { drawing = false; };
+  canvas.addEventListener('mousedown', start);
+  canvas.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', end);
+  canvas.addEventListener('touchstart', start, { passive: false });
+  canvas.addEventListener('touchmove', move, { passive: false });
+  canvas.addEventListener('touchend', end);
+  document.getElementById('mo-sig-clear')?.addEventListener('click', () => { ctx.clearRect(0, 0, canvas.width, canvas.height); hasDrawn = false; });
+}
 
-        openModal({
-          title: `✍️ Conformidad mensual · ${range.label}`,
-          bodyHtml: `
-            <div class="space-y-3">
-              <div class="p-3 rounded-2xl bg-gray-50 border text-xs space-y-1">
-                <div>Empleado: <strong>${escapeHtml(emp.fullName || emp.name)}</strong></div>
-                <div>Período: <strong>${escapeHtml(range.fromIso)} → ${escapeHtml(range.toIso)}</strong></div>
-                <div>Total fichado: <strong>${escapeHtml(summary.totalFormatted.replace('.', ','))} h</strong> (${logs.length} registros)</div>
-              </div>
-              <label class="flex items-start gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
-                <input id="ms-check" type="checkbox" class="mt-0.5 w-4 h-4 accent-[#E30613]" />
-                <span>Confirmo que el fichaje completo de este mes coincide con las horas realizadas.</span>
-              </label>
-              <div class="rounded-2xl border-2 border-dashed border-gray-300 bg-white overflow-hidden">
-                <canvas id="ms-canvas" width="380" height="160" class="w-full h-40 touch-none cursor-crosshair block"></canvas>
-              </div>
-              <div class="flex justify-between items-center">
-                <button type="button" id="ms-clear" class="px-3 py-1.5 rounded-xl bg-gray-100 text-xs font-bold">Limpiar firma</button>
-                <span id="ms-err" class="hidden text-xs font-bold text-[#B8000B]">Marca la casilla y firma el recuadro.</span>
-              </div>
-            </div>`,
-          buttons: [
-            { text: 'Más tarde' },
-            {
-              text: 'Firmar mes',
-              className: 'px-4 py-2 rounded-xl text-sm font-bold bg-emerald-600 text-white',
-              close: false,
-              onClick: () => {
-                const checked = document.getElementById('ms-check')?.checked;
-                const canvas = document.getElementById('ms-canvas');
-                const errEl = document.getElementById('ms-err');
-                if (!checked || !hasDrawn || !canvas) {
-                  if (errEl) errEl.classList.remove('hidden');
-                  return;
-                }
-                if (!Array.isArray(data.clockSignoffs)) data.clockSignoffs = [];
-                const signId = `sign_${storeId}_${empId}_${range.monthKey}`;
-                const record = {
-                  id: signId,
-                  storeId,
-                  employeeId: empId,
-                  employeeName: emp.name,
-                  monthKey: range.monthKey,
-                  fromDate: range.fromIso,
-                  toDate: range.toIso,
-                  totalMinutes: summary.totalMinutes,
-                  signatureImg: canvas.toDataURL('image/png'),
-                  signedAt: Date.now()
-                };
-                const idx = data.clockSignoffs.findIndex(x => x.id === signId);
-                if (idx >= 0) data.clockSignoffs[idx] = record;
-                else data.clockSignoffs.push(record);
-                safeSaveData({ immediate: true });
-                closeModal();
-                showToast(`Ficha de ${range.label} firmada`);
-                if (onSaved) onSaved();
-              }
-            }
-          ]
-        });
-
-        const canvas = document.getElementById('ms-canvas');
-        const ctx = canvas.getContext('2d');
-        ctx.lineWidth = 2.6;
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = '#111827';
-        let drawing = false, hasDrawn = false;
-        const getPos = (ev) => {
-          const rect = canvas.getBoundingClientRect();
-          const cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
-          const cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
-          return { x: (cx - rect.left) * (canvas.width / rect.width), y: (cy - rect.top) * (canvas.height / rect.height) };
-        };
-        const start = (ev) => { ev.preventDefault(); drawing = true; hasDrawn = true; const p = getPos(ev); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
-        const move = (ev) => { if (!drawing) return; ev.preventDefault(); const p = getPos(ev); ctx.lineTo(p.x, p.y); ctx.stroke(); };
-        const end = () => { drawing = false; };
-        canvas.addEventListener('mousedown', start);
-        canvas.addEventListener('mousemove', move);
-        window.addEventListener('mouseup', end);
-        const cleanup = () => { window.removeEventListener('mouseup', end); document.getElementById('modal-close-btn')?.removeEventListener('click', cleanup); };
-        document.getElementById('modal-close-btn')?.addEventListener('click', cleanup);
-        canvas.addEventListener('touchstart', start, { passive: false });
-        canvas.addEventListener('touchmove', move, { passive: false });
-        canvas.addEventListener('touchend', end);
-        document.getElementById('ms-clear')?.addEventListener('click', () => { ctx.clearRect(0, 0, canvas.width, canvas.height); hasDrawn = false; });
-      }
-      function enterApp() { document.getElementById('login-view').classList.add('hidden'); document.getElementById('main-view').classList.remove('hidden'); if (recalculatePendingPersonalAbsences(currentStoreId(), { silent: true })) safeSaveData(); renderAll(); setTimeout(checkClockPopupReminder, 600); 
-    if (!isManager()) {
-          const td = todayDate();
-          if (td.getDate() === 1) {
-            const prev = getPreviousMonthRange(td);
-            const hasPrevLogs = getStoreClockLogs().some(
-              c => c.employeeId === session.employeeId && c.date >= prev.fromIso && c.date <= prev.toIso
-            );
-            const existingSign = getMonthSignoff(currentStoreId(), session.employeeId, prev.monthKey);
-            if (hasPrevLogs && !existingSign) {
-              const dismissKey = `suma_sign_dismiss_${currentStoreId()}_${session.employeeId}_${prev.monthKey}`;
-              if (!sessionStorage.getItem(dismissKey)) {
-                setTimeout(() => {
-                  openMonthlySignoffModal(session.employeeId, prev, () => renderAll());
-                  document.getElementById('modal-close-btn')?.addEventListener('click', () => {
-                    try { sessionStorage.setItem(dismissKey, '1'); } catch (e) {}
-                  }, { once: true });
-                }, 1200);
-              }
-            }
+function openProfileModal() {
+  const emp = getEmp(session.employeeId);
+  if (!emp) return;
+  let draftAvatar = emp.pendingAvatarUrl || emp.avatarUrl || '';
+  let avatarChanged = false;
+  openModal({
+    title: `Mi perfil · ${emp.name}`,
+    bodyHtml: `
+      <div class="space-y-4">
+        <div class="flex flex-col items-center gap-2">
+          <div id="prof-av-preview">${renderAvatarCircle({ ...emp, avatarUrl: draftAvatar }, 'w-20 h-20 text-2xl')}</div>
+          <div class="text-[11px] font-bold text-gray-500">
+            ${emp.pendingAvatarUrl ? '⏳ Avatar pendiente de validación por Encargado' : (emp.avatarUrl ? '✅ Avatar validado' : 'Sin foto de perfil')}
+          </div>
+          <label class="px-3.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-extrabold cursor-pointer">
+            Cambiar avatar
+            <input id="prof-av-file" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+        <div class="border-t pt-3 space-y-2">
+          <label class="block text-xs font-bold text-gray-600">Cambiar mi PIN (opcional)</label>
+          <input id="prof-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="Nuevo PIN (4-6 dígitos)" class="w-full rounded-xl border px-3 py-2 text-sm font-mono font-bold tracking-widest" />
+        </div>
+      </div>`,
+    buttons: [
+      { text: 'Cancelar' },
+      {
+        text: 'Guardar',
+        className: 'px-4 py-2 rounded-xl text-sm font-bold bg-[#E30613] text-white',
+        onClick: async () => {
+          const newPin = document.getElementById('prof-pin-input')?.value.trim();
+          let changed = false;
+          if (avatarChanged) {
+            emp.pendingAvatarUrl = draftAvatar;
+            emp.avatarStatus = draftAvatar ? 'pending' : 'none';
+            emp.avatarUpdatedAt = Date.now();
+            changed = true;
           }
-        } }
-      function logout() { safeClearSession(); session = null; superAdminUnlocked = false; roleSwitcherTabs?.classList.add('hidden'); tabRoleEmp.click(); document.getElementById('main-view').classList.add('hidden'); document.getElementById('login-view').classList.remove('hidden'); populateLoginSelects(); }
-
-      setInterval(() => { const now = new Date(), hhmm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`, el = document.getElementById('live-clock-display'); if (el) el.textContent = `${hhmm}:${String(now.getSeconds()).padStart(2,'0')}`; if (now.getSeconds() === 0) { checkClockReminders(); checkClockPopupReminder(); } }, 1000);
-
-      populateLoginSelects(); pullDataFromSupabase(); subscribeSupabaseRealtime();
-      const saved = safeLoadSession();
-      if (saved && saved.storeId && data.managerPins[saved.storeId]) {
-        if (saved.role === 'manager') { session = saved; activeTab = 'clock'; selectedWeekId = getAutoWeekId(); enterApp(); }
-        else { const emp = data.employees.find(e => e.id === saved.employeeId && e.storeId === saved.storeId && !e.isManager); if (emp) { session = saved; activeTab = 'clock'; selectedWeekId = getAutoWeekId(); enterApp(); } else safeClearSession(); }
+          if (newPin) {
+            if (!/^\d{4,6}$/.test(newPin)) { showToast('El PIN debe tener entre 4 y 6 números', 'warning'); return; }
+            emp.pin = newPin;
+            emp.pinUpdatedAt = Date.now();
+            changed = true;
+          }
+          if (changed) {
+            await safeSaveData({ immediate: true });
+            renderAll();
+            showToast(avatarChanged ? 'Avatar enviado para validar por el Encargado' : 'PIN actualizado');
+          }
+        }
       }
+    ]
+  });
+  document.getElementById('prof-av-file')?.addEventListener('change', async (ev) => {
+    const f = ev.target.files?.[0];
+    if (!f) return;
+    draftAvatar = await compressAvatarFile(f, 180, 0.72);
+    avatarChanged = true;
+    const prev = document.getElementById('prof-av-preview');
+    if (prev) prev.innerHTML = renderAvatarCircle({ ...emp, avatarUrl: draftAvatar }, 'w-20 h-20 text-2xl');
+  });
+}
+
+      populateLoginSelects();
+      const savedSession = safeLoadSession();
+      if (savedSession && savedSession.storeId && savedSession.employeeId) {
+        const exists = data.employees.some(e => e.id === savedSession.employeeId && e.storeId === savedSession.storeId);
+        if (exists || savedSession.role === 'manager') { session = savedSession; enterApp(); }
+      }
+      setInterval(() => {
+        const el = document.getElementById('live-clock-display');
+        if (el) { const n = new Date(); el.textContent = `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}:${String(n.getSeconds()).padStart(2,'0')}`; }
+        checkClockReminders(); checkClockPopupReminder();
+      }, 1000);
+      setInterval(() => { if (supabaseClient && !isClockSaving) pullDataFromSupabase(); }, 15000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && supabaseClient && !isClockSaving) pullDataFromSupabase(); });
+      window.addEventListener('beforeunload', () => { if (supabaseClient && pendingClockIds.size > 0) pushDataToSupabase(); });
+      pullDataFromSupabase();
+      subscribeSupabaseRealtime();
     });
   </script>
 </body>
