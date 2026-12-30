@@ -233,7 +233,7 @@
       </main>
     </div>
 
-    <nav id="mobile-nav" class="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-gray-200 px-1.5 pt-1.5 safe-bottom flex items-center justify-start gap-1 overflow-x-auto smooth-scroll shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"></nav>
+    <nav id="mobile-nav" class="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-gray-200 px-1 pt-1 safe-bottom flex items-stretch justify-between gap-0.5 overflow-hidden shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"></nav>
   </div>
 
   <script>
@@ -3040,7 +3040,10 @@ let auditStoreFilter = 'all';
         const navItems = getNavItems(), unreadChat = getUnreadChatCount(currentStoreId());
         const renderBtn = (item, mobile) => {
           const active = activeTab === item.id, badgeHtml = item.id === 'chat' ? `<span class="chat-badge ${unreadChat > 0 ? '' : 'hidden'} ${mobile ? 'ml-1 px-1.5 py-0.5 text-[9px]' : 'ml-auto px-1.5 py-0.5 text-[10px]'} rounded-full bg-[#E30613] text-white font-black">${unreadChat > 99 ? '99+' : unreadChat}</span>` : '';
-          if (mobile) return `<button type="button" data-nav-tab="${item.id}" class="shrink-0 flex flex-col items-center justify-center py-1 px-1.5 rounded-xl min-w-[50px] ${active ? 'text-[#E30613] bg-red-50 font-extrabold' : 'text-gray-500 font-semibold'}"><span class="text-base leading-none relative">${item.icon}${item.id === 'chat' ? `<span class="chat-badge ${unreadChat > 0 ? '' : 'hidden'} absolute -top-1.5 -right-2.5 px-1 rounded-full bg-[#E30613] text-white text-[9px] font-black">${unreadChat > 99 ? '99+' : unreadChat}</span>` : ''}</span><span class="text-[10px] mt-1 truncate max-w-[60px]">${item.label}</span></button>`;
+          if (mobile) {
+            const compactLabel = item.id === 'superadmin' ? 'Admin' : item.label;
+            return `<button type="button" data-nav-tab="${item.id}" class="flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl ${active ? 'text-[#E30613] bg-red-50 font-extrabold' : 'text-gray-500 font-semibold'}"><span class="text-sm sm:text-base leading-none relative">${item.icon}${item.id === 'chat' ? `<span class="chat-badge ${unreadChat > 0 ? '' : 'hidden'} absolute -top-1.5 -right-2 px-1 rounded-full bg-[#E30613] text-white text-[8px] font-black">${unreadChat > 99 ? '99+' : unreadChat}</span>` : ''}</span><span class="text-[9px] leading-tight mt-0.5 truncate w-full text-center">${compactLabel}</span></button>`;
+          }
           return `<button type="button" data-nav-tab="${item.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition ${active ? 'bg-[#E30613] text-white font-extrabold shadow-sm' : 'text-gray-700 hover:bg-gray-100 font-semibold'}"><span class="text-base">${item.icon}</span><span>${item.label}</span>${badgeHtml}</button>`;
         };
         const dNav = document.getElementById('desktop-nav'), mNav = document.getElementById('mobile-nav');
